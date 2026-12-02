@@ -1,6 +1,7 @@
 import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest'
+import { useCompareStore } from '@/features/compare'
 import { resetDb } from '@/mocks/db/state'
 import { MOCK_ACCESS_TOKEN } from '@/mocks/handlers/utils'
 import { server } from '@/mocks/server'
@@ -27,6 +28,8 @@ afterAll(() => server.close())
 // 테스트마다 목업 DB와 세션을 처음 상태(로그인됨)로 되돌린다
 beforeEach(() => {
   resetDb()
+  localStorage.clear()
+  useCompareStore.setState({ ids: [] })
   useSessionStore.getState().signIn(MOCK_ACCESS_TOKEN)
 })
 

@@ -49,7 +49,7 @@ export const DRAFT_SCREENS: ScreenLink[] = [
     note: 'D-1에서 올리기를 누르면 나와요',
   },
   { id: 'E-1', name: '새 여행 만들기', path: '/trips?modal=new' },
-  { id: 'E-2', name: '기존 여행에 장소 추가', path: '/places/f-bitchorong?modal=add' },
+  { id: 'E-2', name: '기존 여행에 장소 추가', path: '/places/6?modal=add' },
   { id: 'E-3', name: '방문 확인', path: '/trips?modal=visit' },
 ]
 
@@ -63,7 +63,7 @@ export const SCREENS: ScreenLink[] = [
   { id: '03-6', name: '검색 시작 — 입력 중 (자동완성)', path: '/?q=경복' },
   { id: '04', name: '탐색 홈 — 축제 탭', path: '/explore' },
   { id: '04-2', name: '탐색 홈 — 관광지 탭', path: '/explore?tab=place' },
-  { id: '05', name: '상세', path: '/places/f-bitchorong' },
+  { id: '05', name: '상세', path: '/places/6' },
   { id: '06', name: '마이페이지 — 찜한 곳 (축제 탭)', path: '/my/likes' },
   { id: '06-2', name: '마이페이지 — 찜한 곳 (관광지 탭)', path: '/my/likes?tab=place' },
   { id: '07-1', name: '추천 요청 — 지역', path: '/recommend?step=1' },
@@ -92,7 +92,7 @@ export const SCREENS: ScreenLink[] = [
   {
     id: '14-1',
     name: '비로그인 — 상세에서 찜을 누른 순간',
-    path: '/places/f-bitchorong?guest=1&modal=wish',
+    path: '/places/6?guest=1&modal=wish',
   },
   {
     id: '14-2',

@@ -1,4 +1,12 @@
-import { daysBetween, formatMonthDay, formatShortRange, tripLengthLabel } from './date'
+import {
+  daysBetween,
+  festivalDday,
+  formatMonthDay,
+  formatPeriod,
+  formatShortRange,
+  tripLengthLabel,
+  weekdayName,
+} from './date'
 
 describe('date', () => {
   it('두 날짜 사이 일수를 센다 (달이 바뀌어도)', () => {
@@ -31,5 +39,20 @@ describe('달력 계산', () => {
     expect(lastOfMonth(2026, 2)).toBe('2026-02-28')
     expect(shiftMonth(2026, 12, 1)).toEqual({ year: 2027, month: 1 })
     expect(shiftMonth(2026, 1, -1)).toEqual({ year: 2025, month: 12 })
+  })
+})
+
+describe('축제 D-day·기간 표시', () => {
+  it('예정·진행중·마지막 날·종료', () => {
+    expect(festivalDday('2026-10-23', '2026-10-25', '2026-10-19')).toBe('D-4')
+    expect(festivalDday('2026-10-11', '2026-10-24', '2026-10-19')).toBe('~D-5')
+    expect(festivalDday('2026-10-17', '2026-10-19', '2026-10-19')).toBe('오늘까지')
+    expect(festivalDday('2026-10-10', '2026-10-12', '2026-10-19')).toBe('종료')
+  })
+
+  it('기간과 요일', () => {
+    expect(formatPeriod('2026-10-23', '2026-10-25')).toBe('10.23 – 10.25')
+    expect(formatPeriod('2026-11-08', '2026-11-08')).toBe('11.08')
+    expect(weekdayName('2026-10-19')).toBe('월')
   })
 })

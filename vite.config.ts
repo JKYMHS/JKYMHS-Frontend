@@ -22,6 +22,8 @@ export default defineConfig(({ mode }) => {
       environment: 'jsdom',
       setupFiles: ['./src/test/setup.ts'],
       css: false,
+      // 화면 테스트는 lazy route + MSW 응답을 기다리므로 병렬 실행에서 5초를 넘길 수 있다
+      testTimeout: 15_000,
     },
   }
 })

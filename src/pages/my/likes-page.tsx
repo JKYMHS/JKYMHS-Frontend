@@ -4,24 +4,18 @@ import {
   CompareTray,
   ContentCardGrid,
   ContentMap,
-  likedIdsOf,
-  pickByIds,
+  compareSummary,
+  useCompareItems,
   useContentSelection,
-  type ContentItem,
+  useWishList,
 } from '@/features/explore'
 import { limitCompareForRecommend } from '@/features/recommend'
-import {
-  likedAttractionDefaults,
-  likedAttractions,
-  likedFestivalDefaults,
-  likedFestivals,
-} from '@/mocks/data/contents'
-import { Tabs, Toggle } from '@/shared/ui'
+import { Tabs, Toast, Toggle } from '@/shared/ui'
 
 type Tab = 'festival' | 'place'
 
 /**
- * 마이페이지 — 찜한 곳 (디자인 06·06-2를 마이페이지 본문에 맞게 바꿈) · FUNC-002-06, 08
+ * 마이페이지 — 찜한 곳 (디자인 06·06-2를 마이페이지 본문에 맞게 바꿈) · FUNC-002-06, 08 · WISH_LIST
  * 사이드 메뉴 옆이라 표 + 큰 지도 대신 카드 2열 + 오른쪽 좁은 지도로 보여 준다.
  */
 export default function LikesPage() {
@@ -39,17 +33,16 @@ export default function LikesPage() {
 function LikesTab({ tab, onTabChange }: { tab: Tab; onTabChange: (tab: Tab) => void }) {
   const navigate = useNavigate()
   const isFestival = tab === 'festival'
-  const items: ContentItem[] = isFestival ? likedFestivals : likedAttractions
-  const defaults = isFestival ? likedFestivalDefaults : likedAttractionDefaults
-  const selection = useContentSelection({ ...defaults, likedIds: likedIdsOf(items) })
   const [hideInactive, setHideInactive] = useState(false)
-
-  const visible = hideInactive
-    ? items.filter((item) =>
-        item.kind === 'festival' ? item.status !== '종료' : item.openStatus !== 'closed',
-      )
-    : items
-  const compared = pickByIds(items, selection.compareIds)
+  // 숨기기 토글은 서버가 거른다 (hideEnded · hideClosedToday)
+  const wishes = useWishList({
+    tab,
+    hideEnded: isFestival && hideInactive,
+    hideClosedToday: !isFestival && hideInactive,
+  })
+  const visible = wishes.items
+  const selection = useContentSelection({ items: visible })
+  const compared = useCompareItems().items
   const hideLabel = isFestival ? '종료된 축제 숨기기' : '오늘 휴무 숨기기'
 
   return (
@@ -68,8 +61,8 @@ function LikesTab({ tab, onTabChange }: { tab: Tab; onTabChange: (tab: Tab) => v
               value={tab}
               onChange={onTabChange}
               items={[
-                { value: 'festival', label: '축제', count: likedFestivals.length },
-                { value: 'place', label: '관광지', count: likedAttractions.length },
+                { value: 'festival', label: '축제', count: wishes.counts?.festival ?? 0 },
+                { value: 'place', label: '관광지', count: wishes.counts?.place ?? 0 },
               ]}
             />
             <label className="flex items-center gap-1.5 pb-3 text-[13px] font-semibold text-sub">
@@ -95,8 +88,8 @@ function LikesTab({ tab, onTabChange }: { tab: Tab; onTabChange: (tab: Tab) => v
                 비교 중인 <span className="font-mono">{compared.length}</span>곳
               </span>
               <p className="text-[13px] leading-normal text-sub">
-                {defaults.summary.parts.map((part, i) =>
-                  'strong' in part && part.strong ? (
+                {compareSummary(compared).map((part, i) =>
+                  part.strong ? (
                     <strong key={i} className="font-semibold text-ink">
                       {part.text}
                     </strong>
@@ -116,7 +109,13 @@ function LikesTab({ tab, onTabChange }: { tab: Tab; onTabChange: (tab: Tab) => v
             />
           ) : (
             <p className="py-16 text-center text-sm text-sub">
-              {isFestival ? '진행 중이거나 예정인 축제가 없어요' : '오늘 문 여는 관광지가 없어요'}
+              {wishes.isPending
+                ? '불러오는 중이에요'
+                : hideInactive
+                  ? isFestival
+                    ? '진행 중이거나 예정인 축제가 없어요'
+                    : '오늘 문 여는 관광지가 없어요'
+                  : '아직 찜한 곳이 없어요'}
             </p>
           )}
         </div>
@@ -137,6 +136,9 @@ function LikesTab({ tab, onTabChange }: { tab: Tab; onTabChange: (tab: Tab) => v
       <aside aria-label="찜한 곳 지도" className="relative w-[340px] shrink-0 border-l border-line">
         <ContentMap items={visible} selection={selection} showCard={false} />
       </aside>
+      {selection.likeError && (
+        <Toast onClose={selection.clearLikeError}>{selection.likeError}</Toast>
+      )}
     </div>
   )
 }

@@ -455,7 +455,8 @@ export function toDetail(seed: Seed, liked: boolean, wishCount: number): Content
   const item = toItem(seed, liked)
   return {
     ...item,
-    images: [],
+    // 목업 사진은 주소 없이 개수만 맞춘다 (화면은 빈 주소면 자리 색을 그린다)
+    images: Array.from({ length: seed.id === 6 ? 8 : 3 }, () => ''),
     overview: seed.overview ?? null,
     eventPlace: seed.kind === 'festival' ? seed.address : null,
     eventStartTime: seed.kind === 'festival' ? '18:00' : null,

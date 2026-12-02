@@ -1,5 +1,27 @@
+import type { ReactNode } from 'react'
 import { cn } from '@/shared/lib/cn'
+import { GeoPin } from './geo-map'
 import { MapPin, type MapPoint } from './map-canvas'
+import type { LatLng } from './polyline'
+
+/** 마커 위치: 정적 지도 비율(point) 또는 위경도(position, GeoMap 안) */
+type Placement = { point: MapPoint; position?: never } | { position: LatLng; point?: never }
+
+function Pin({
+  placement,
+  ...rest
+}: {
+  placement: Placement
+  anchor?: 'center' | 'bottom'
+  z?: number
+  children: ReactNode
+}) {
+  return placement.position ? (
+    <GeoPin position={placement.position} {...rest} />
+  ) : (
+    <MapPin point={placement.point!} {...rest} />
+  )
+}
 
 export type MarkerState = 'default' | 'hover' | 'selected'
 
@@ -7,15 +29,14 @@ const PIN_SIZE: Record<MarkerState, number> = { default: 30, hover: 34, selected
 
 /** 탐색 마커: 기본(검정) · 강조 · 선택(하늘색, 더 큼) (디자인 00, 04) */
 export function ExploreMarker({
-  point,
   n,
   state = 'default',
   dimmed = false,
   label,
   onClick,
   onHover,
-}: {
-  point: MapPoint
+  ...placement
+}: Placement & {
   n: number
   state?: MarkerState
   dimmed?: boolean
@@ -26,7 +47,11 @@ export function ExploreMarker({
   const size = PIN_SIZE[state]
   const active = state !== 'default'
   return (
-    <MapPin point={point} anchor="bottom" z={state === 'selected' ? 10 : state === 'hover' ? 8 : 1}>
+    <Pin
+      placement={placement as Placement}
+      anchor="bottom"
+      z={state === 'selected' ? 10 : state === 'hover' ? 8 : 1}
+    >
       <button
         type="button"
         aria-label={`${n}. ${label}`}
@@ -49,21 +74,20 @@ export function ExploreMarker({
         </span>
         <span className="mt-[3px] h-1 w-2.5 rounded-[50%] bg-[rgba(30,36,32,.25)]" />
       </button>
-    </MapPin>
+    </Pin>
   )
 }
 
 /** 번호 동그라미 마커: 코스(일차 색), 함께 가기 좋은 곳, 로그인 그림 */
 export function NumberMarker({
-  point,
   n,
   color,
   size = 28,
   ring,
   opacity,
   className,
-}: {
-  point: MapPoint
+  ...placement
+}: Placement & {
   n: number | string
   color: string
   size?: number
@@ -73,7 +97,7 @@ export function NumberMarker({
   className?: string
 }) {
   return (
-    <MapPin point={point} z={ring ? 5 : 1}>
+    <Pin placement={placement as Placement} z={ring ? 5 : 1}>
       <span
         className={cn(
           'grid place-items-center rounded-full border-2 border-white font-mono text-xs font-semibold text-white',
@@ -91,7 +115,7 @@ export function NumberMarker({
       >
         {n}
       </span>
-    </MapPin>
+    </Pin>
   )
 }
 

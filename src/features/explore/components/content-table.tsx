@@ -3,6 +3,7 @@ import { cn } from '@/shared/lib/cn'
 import { Checkbox, IoLabel, OpenStatusChip, StatusChip } from '@/shared/ui'
 import type { ContentItem } from '../model/types'
 import type { ContentSelection } from '../model/use-content-selection'
+import { useEndReached } from '../model/use-end-reached'
 import { LikeButton } from './like-button'
 
 const GRID = 'grid grid-cols-[36px_minmax(0,1fr)_148px_48px] gap-[15px]'
@@ -113,7 +114,7 @@ export function ContentRow({
           <span className="truncate text-[14.5px] font-semibold">{item.name}</span>
           <span className="flex items-center gap-1.5 text-xs text-sub">
             <span>{meta}</span>
-            <IoLabel value={item.io} />
+            {item.io && <IoLabel value={item.io} />}
           </span>
         </div>
       </div>
@@ -127,16 +128,24 @@ export function ContentTable({
   items,
   selection,
   onLike,
+  onEndReached,
+  empty,
 }: {
   items: ContentItem[]
   selection: ContentSelection
   onLike: (item: ContentItem) => void
+  onEndReached?: () => void
+  /** 목록이 비었을 때 문구 */
+  empty?: ReactNode
 }) {
+  const sentinel = useEndReached(onEndReached)
   return (
     <div role="grid" aria-label="목록" className="flex-1 overflow-y-auto px-3 pt-1 pb-24">
       {items.map((item, i) => (
         <ContentRow key={item.id} item={item} n={i + 1} selection={selection} onLike={onLike} />
       ))}
+      {items.length === 0 && empty && <p className="py-16 text-center text-sm text-sub">{empty}</p>}
+      <div ref={sentinel} aria-hidden className="h-px" />
     </div>
   )
 }

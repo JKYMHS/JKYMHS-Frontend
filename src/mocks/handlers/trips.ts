@@ -100,8 +100,10 @@ export const tripHandlers = [
     const denied = requireAuth(request)
     if (denied) return denied
     const p = new URL(request.url).searchParams
-    const start = p.get('startDate')
-    const end = p.get('endDate')
+    // 장소를 담을 때는 축제 기간과, 추천 결과를 저장할 때는 추천 기간과 겹치는지 본다
+    const content = p.get('contentId') ? seedOf(Number(p.get('contentId'))) : undefined
+    const start = p.get('startDate') ?? content?.start ?? null
+    const end = p.get('endDate') ?? content?.end ?? null
     const items = db.trips
       .filter((t) => t.endDate >= MOCK_TODAY)
       .map((t) => {
@@ -109,7 +111,7 @@ export const tripHandlers = [
           dayNumber: d + 1,
           date: new Date(Date.parse(t.startDate) + d * 86400000).toISOString().slice(0, 10),
         }))
-        const need = start && end ? dayCount({ startDate: start, endDate: end }) : 0
+        const need = !content && start && end ? dayCount({ startDate: start, endDate: end }) : 0
         return {
           id: t.id,
           title: t.title,

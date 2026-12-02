@@ -1,21 +1,17 @@
 import { Plus, X } from 'lucide-react'
 import { Fragment, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useRegionOptions } from '@/features/explore'
 import {
+  COMPANION_OPTIONS,
   CourseMap,
   NewTripModal,
+  useCreateTrip,
   PlanStatusChip,
   VisitCheckModal,
   type TripSummary,
 } from '@/features/trip'
-import {
-  demoCourse,
-  newTripOptions,
-  tripListFocus,
-  tripPlans,
-  trips,
-  visitCheckDemo,
-} from '@/mocks/data/course'
+import { demoCourse, tripListFocus, tripPlans, trips, visitCheckDemo } from '@/mocks/data/course'
 import { cn } from '@/shared/lib/cn'
 import { Button, Chip, LeftPanel, SplitLayout, SyncBadge, Toast } from '@/shared/ui'
 
@@ -42,6 +38,8 @@ export default function TripsPage() {
     params.get('visit') === '1' || params.get('modal') === 'visit',
   )
   const [toast, setToast] = useState<string>()
+  const regionOptions = useRegionOptions()
+  const createTrip = useCreateTrip()
   const [filter, setFilter] = useState<Filter>('all')
   const [selectedId, setSelectedId] = useState(tripListFocus.tripId)
   const visible = trips.filter((t) => matches(t, filter))
@@ -219,9 +217,12 @@ export default function TripsPage() {
           <NewTripModal
             open={modal === 'new'}
             onOpenChange={(open) => !open && setModal(undefined)}
-            regions={newTripOptions.regions}
-            companions={newTripOptions.companions}
-            onCreate={() => navigate('/trips/t-busan')}
+            regions={regionOptions}
+            companions={COMPANION_OPTIONS}
+            pending={createTrip.isPending}
+            onCreate={(body) =>
+              createTrip.mutate(body, { onSuccess: (res) => navigate(`/trips/${res.id}`) })
+            }
           />
           {modal === 'visit' && (
             <VisitCheckModal

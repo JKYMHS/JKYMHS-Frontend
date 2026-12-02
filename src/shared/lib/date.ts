@@ -65,3 +65,26 @@ export function shiftMonth(year: number, month: number, n: number) {
   const index = year * 12 + (month - 1) + n
   return { year: Math.floor(index / 12), month: (index % 12) + 1 }
 }
+
+const WEEKDAYS = ['월', '화', '수', '목', '금', '토', '일']
+
+/** 요일 이름 "월" … "일" */
+export function weekdayName(ymd: string) {
+  return WEEKDAYS[weekdayMonFirst(ymd)]
+}
+
+/** "10.23 – 10.25" (같은 날이면 "10.23") */
+export function formatPeriod(start: string, end: string) {
+  return start === end ? formatMonthDay(start) : `${formatMonthDay(start)} – ${formatMonthDay(end)}`
+}
+
+/**
+ * 축제 D-day (KST 날짜 기준, PRD 002-01)
+ * 예정 "D-4", 진행중 "~D-5"(끝나는 날까지), 마지막 날 "오늘까지", 끝남 "종료"
+ */
+export function festivalDday(start: string, end: string, today: string) {
+  if (today < start) return `D-${daysBetween(today, start)}`
+  if (today > end) return '종료'
+  const left = daysBetween(today, end)
+  return left === 0 ? '오늘까지' : `~D-${left}`
+}
