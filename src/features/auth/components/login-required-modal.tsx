@@ -1,7 +1,8 @@
 import { Check } from 'lucide-react'
-import { Link } from 'react-router'
+import { Link, useLocation } from 'react-router'
 import { Button, Modal } from '@/shared/ui'
 import { LOGIN_GATE_COPY, type LoginGateReason } from '../model/login-gate'
+import { loginPath } from '../model/return-to'
 import { GoogleButton } from './google-button'
 
 type LoginRequiredModalProps = {
@@ -19,6 +20,9 @@ export function LoginRequiredModal({
   reason,
   targetName,
 }: LoginRequiredModalProps) {
+  // 로그인 뒤 지금 화면으로 돌아온다 (PRD 5.0)
+  const { pathname, search } = useLocation()
+  const here = pathname + search
   const copy = LOGIN_GATE_COPY[reason]
   const description =
     reason === 'wish' && targetName ? (
@@ -62,9 +66,9 @@ export function LoginRequiredModal({
       </ul>
       <div className="flex flex-col gap-2">
         <Button asChild size="xl" className="h-[50px] w-full">
-          <Link to="/login">로그인</Link>
+          <Link to={loginPath(here)}>로그인</Link>
         </Button>
-        <GoogleButton className="h-[50px]" />
+        <GoogleButton className="h-[50px]" returnTo={here} />
       </div>
       <div className="flex items-center justify-between pt-0.5 text-sm">
         <span className="text-sub">

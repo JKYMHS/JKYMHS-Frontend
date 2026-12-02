@@ -17,6 +17,8 @@ export type SignupRequest = {
     privacy: boolean
     behaviorData: boolean
     emailNotification: boolean
+    /** 백엔드 미반영 — 서버가 받게 되면 보낸다 (api-readiness signupLocationConsent) */
+    location?: boolean
   }
 }
 export type LoginRequest = { email: string; password: string }

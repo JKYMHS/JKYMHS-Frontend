@@ -1,12 +1,36 @@
 /** 기준 디자인 27개 화면과 이 앱에서 여는 주소 (PRD 6.2). 퍼블리싱 확인용 */
-export type ScreenLink = { id: string; name: string; path: string; note?: string }
+import { useSignupStore } from '@/features/auth'
+
+export type ScreenLink = {
+  id: string
+  name: string
+  path: string
+  note?: string
+  /** 앞 단계에서 넘어오는 화면 이동 state (비밀번호 찾기 2단계, 계정 연결) */
+  state?: unknown
+  /** 열기 전에 채울 메모리 값 (회원가입 2·3단계) */
+  prepare?: () => void
+}
+
+const SIGNUP_DEMO = { email: 'minji@example.com', password: 'trip2026' }
+const VERIFIED_DEMO = { email: 'minji@example.com', verificationToken: 'mock-verification' }
 
 /** 기준 디자인에 없던 화면 18개. 시안 페이지(어디 갈래 — 디자인 없는 화면 시안)의 번호와 같다 */
 export const DRAFT_SCREENS: ScreenLink[] = [
   { id: 'A-1', name: '회원가입 1단계 — 이메일·비밀번호', path: '/signup?step=1' },
   { id: 'A-2', name: '비밀번호 찾기 — 이메일 인증', path: '/password/reset' },
-  { id: 'A-3', name: '비밀번호 찾기 — 새 비밀번호', path: '/password/reset?step=2' },
-  { id: 'A-4', name: '구글 계정 연결', path: '/link-account' },
+  {
+    id: 'A-3',
+    name: '비밀번호 찾기 — 새 비밀번호',
+    path: '/password/reset?step=2',
+    state: VERIFIED_DEMO,
+  },
+  {
+    id: 'A-4',
+    name: '구글 계정 연결',
+    path: '/link-account',
+    state: { linkToken: 'mock-link', email: 'minji@example.com' },
+  },
   { id: 'B-1', name: '온보딩 2 — 페이스', path: '/onboarding?step=2' },
   { id: 'B-2', name: '온보딩 3 — 선호 시간대', path: '/onboarding?step=3' },
   { id: 'B-3', name: '온보딩 4 — 이동 편의', path: '/onboarding?step=4' },
@@ -56,8 +80,19 @@ export const DRAFT_SCREENS: ScreenLink[] = [
 export const SCREENS: ScreenLink[] = [
   { id: '00', name: '디자인 요소', path: '/__design' },
   { id: '01', name: '로그인', path: '/login' },
-  { id: '02', name: '회원가입 — 이메일 인증', path: '/signup?step=2' },
-  { id: '02-2', name: '회원가입 — 약관 동의', path: '/signup?step=3' },
+  {
+    id: '02',
+    name: '회원가입 — 이메일 인증',
+    path: '/signup?step=2',
+    prepare: () => useSignupStore.getState().set(SIGNUP_DEMO),
+  },
+  {
+    id: '02-2',
+    name: '회원가입 — 약관 동의',
+    path: '/signup?step=3',
+    prepare: () =>
+      useSignupStore.getState().set({ ...SIGNUP_DEMO, verificationToken: 'mock-verification' }),
+  },
   { id: '03', name: '온보딩 — 취향 입력', path: '/onboarding' },
   { id: '03-5', name: '검색 시작 — 첫 화면', path: '/' },
   { id: '03-6', name: '검색 시작 — 입력 중 (자동완성)', path: '/?q=경복' },

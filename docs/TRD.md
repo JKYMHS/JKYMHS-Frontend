@@ -269,32 +269,33 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 
 | 상태 | 위치 | 저장 | 비고 |
 |---|---|---|---|
-| 서버 데이터 | TanStack Query | 메모리 | |
-| 세션(액세스 토큰, 사용자 요약, 온보딩 상태) | `useSessionStore` | 메모리 | 4.1 |
-| 로그인 후 이어서 실행 | `pendingAction` | sessionStorage | 3장 |
-| 비교 목록 | `useCompareStore` | localStorage (`edgl:compare`) | 개수 제한 없음, 삭제된 콘텐츠는 조회 시 제거 |
-| 추천 요청 입력값 | `useRecommendDraftStore` | sessionStorage | 단계 이동·새로고침 대비. 현재 위치 좌표는 저장하지 않음 |
+| 서버 데이터 | TanStack Query (`features/*/api/queries.ts`) | 메모리 | 화면은 이 훅으로만 서버 값을 읽는다 |
+| 세션(액세스 토큰) | `useSessionStore` (`shared/api/session.ts`) | 메모리 | 4.1. 사용자 정보는 `useMe`(서버 데이터) |
+| 비교 목록 | `useCompareStore` | localStorage (`edgl:compare`) | 콘텐츠 id만. 내용은 `lookup`으로 받고 삭제된 id는 뺀다 |
 | 최근 검색어 | `useRecentSearchStore` | localStorage (`edgl:recent-search`) | 최대 10개 |
-| OAuth `state` | — | sessionStorage | 4.4 |
-| 탐색 필터·탭·정렬 | URL 쿼리 | 주소 | 공유·뒤로 가기 대응 |
+| 추천 요청 입력값 | `useRecommendDraftStore` | sessionStorage (`edgl:recommend-draft`) | 현재 위치로 고른 출발지는 저장하지 않는다 |
+| 회원가입 단계 값 | `useSignupStore` | 메모리 | 비밀번호가 있어 저장소에 두지 않는다. 온보딩이 열리면 지운다 |
+| 비밀번호 찾기 인증 결과 | 화면 이동 state | 메모리 | |
+| OAuth `state`·목적·복귀 주소 | — | sessionStorage (`edgl:oauth`) | 4.4. 콜백에서 한 번 쓰고 지운다 |
+| 탐색 필터·탭·정렬·지도 범위 | URL 쿼리 (`tab`, `chip`, `sort`, `q`, `region`, `bbox`) | 주소 | 공유·뒤로 가기 대응 |
 
 ---
 
 ## 9. 지도
 
-- 카카오맵 SDK는 `VITE_KAKAO_MAP_APP_KEY`로 필요할 때 한 번만 불러온다(`autoload=false`).
-- `shared/map` 공통 컴포넌트
+- 모든 지도는 위경도로 그린다. `shared/map/geo-map.tsx`의 `GeoMap`·`GeoPin`·`GeoLine`·`GeoCircle`을 쓴다.
+  - `VITE_KAKAO_MAP_APP_KEY`가 있으면 카카오맵 SDK(`react-kakao-maps-sdk`)를 불러와 그 위에 그린다. 점들이 모두 보이게 범위를 맞추고, 움직이면 범위를 알려 준다("이 지역에서 다시 찾기"의 `bbox`).
+  - 키가 없거나 SDK를 못 불러오면 정적 바탕(`MapCanvas`)에 좌표를 비율로 옮겨 그린다. 표·타임라인은 그대로 동작한다 (PRD 003-06). 테스트도 이 모드로 돈다.
+- 이동 구간 선은 서버가 주는 encoded polyline(정밀도 5)을 `decodePolyline`으로 풀어 그린다. 순서를 바꾼 일차는 "경로 다시 계산" 전까지 임시 직선이다.
+- 마커 모양(`ExploreMarker`, `NumberMarker`)은 `position`(위경도)을 받으면 두 모드에서 같게 나온다.
 
 | 컴포넌트 | 쓰임 |
 |---|---|
-| `MapView` | 지도 틀, 범위 맞춤, 로딩 실패 시 재시도 안내 (PRD 003-06) |
+| `GeoMap` | 지도 틀, 범위 맞춤, 로딩 실패 시 안내 |
 | `ExploreMarker` | 탐색 마커 기본·강조·선택 (디자인 00) |
-| `CourseMarker` | 일차 색 번호 마커 (1~4일차 색) |
-| `RouteLine` | 도보 점선, 대중교통 실선, 택시 굵은 실선, 임시 직선 회색 점선 |
-| `RadiusCircle` | 도보 15분 반경 |
-
-- 표 행 hover ↔ 마커 강조는 선택 상태를 화면 단위 스토어로 공유한다.
-- 키가 없거나 SDK 로딩에 실패하면 지도 영역에 안내를 보여주고 표·타임라인은 그대로 동작한다.
+| `NumberMarker` | 코스·함께 가기 좋은 곳 번호 마커 (1~4일차 색) |
+| `GeoLine` | 도보 점선, 대중교통 실선, 택시 굵은 실선, 임시 직선 회색 점선 |
+| `GeoCircle` | 도보 15분 반경 |
 
 ---
 
@@ -357,6 +358,13 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 | `VITE_GOOGLE_CALENDAR_REDIRECT_URI` | 캘린더 연동 콜백 | 사용자 |
 
 - Superset 작업공간은 포트가 작업공간마다 다르다(3100, 3110…). 구글 콘솔과 카카오 앱에는 실제로 쓸 포트의 주소를 등록해야 한다.
+
+**실제 백엔드에 붙이기**
+
+1. 백엔드를 `AUTH_COOKIE_SECURE=false`로 띄운다(로컬 http).
+2. `.env.local`에 `VITE_API_MOCKING=false`, `VITE_API_BASE_URL=http://localhost:8080`. Vite 프록시가 `/api`를 백엔드로 보낸다.
+3. 지도는 `VITE_KAKAO_MAP_APP_KEY`, 구글 로그인·캘린더는 `VITE_GOOGLE_*`를 채운다(콘솔에 지금 포트 주소 등록).
+4. 서버가 합의 정책을 반영하면 `shared/api/api-readiness.ts`의 값을 `true`로 바꾼다.
 
 **코드 규칙**
 

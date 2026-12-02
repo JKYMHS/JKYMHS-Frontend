@@ -85,6 +85,8 @@ type Db = {
   calendar: { linked: boolean; googleEmail: string; defaultCalendarId: string }
   calendarJobs: Map<number, { tripIds: number[]; polls: number; total: number }>
   nextId: number
+  /** 이메일 인증 오입력 횟수 */
+  verifyAttempts: number
 }
 
 function initialMember(status: OnboardingStatus = 'DONE'): MemberMeResponse {
@@ -289,6 +291,7 @@ function createDb(): Db {
     calendar: { linked: true, googleEmail: 'minji@gmail.com', defaultCalendarId: 'cal-trip' },
     calendarJobs: new Map(),
     nextId: 1000,
+    verifyAttempts: 0,
   }
 }
 

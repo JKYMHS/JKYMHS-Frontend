@@ -39,10 +39,11 @@ describe('기준 디자인 27개 화면', () => {
     expect(Object.keys(EXPECTED)).toHaveLength(27)
   })
 
-  it.each(SCREENS.map((s) => [s.id, s.path] as const))(
+  it.each(SCREENS.map((s) => [s.id, s.path, s] as const))(
     '%s (%s) 화면을 그린다',
-    async (id, path) => {
-      renderRoute(path)
+    async (id, path, s) => {
+      s.prepare?.()
+      renderRoute(path, s.state)
       expect((await screen.findAllByText(EXPECTED[id], { exact: false })).length).toBeGreaterThan(0)
     },
   )
@@ -75,10 +76,11 @@ describe('디자인 없던 화면 18개 (시안)', () => {
     expect(Object.keys(DRAFT_EXPECTED)).toHaveLength(18)
   })
 
-  it.each(DRAFT_SCREENS.map((s) => [s.id, s.path] as const))(
+  it.each(DRAFT_SCREENS.map((s) => [s.id, s.path, s] as const))(
     '%s (%s) 화면을 그린다',
-    async (id, path) => {
-      renderRoute(path)
+    async (id, path, s) => {
+      s.prepare?.()
+      renderRoute(path, s.state)
       expect(
         (await screen.findAllByText(DRAFT_EXPECTED[id], { exact: false })).length,
       ).toBeGreaterThan(0)

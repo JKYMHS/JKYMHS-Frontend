@@ -1,16 +1,21 @@
-import { useState, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState, type ReactNode } from 'react'
+import { useNavigate, useSearchParams } from 'react-router'
+import { memberKeys, safeReturnTo, useSignupStore } from '@/features/auth'
 import {
   PACE_OPTIONS,
+  STYLE_PICK_MAX,
   TIME_OPTIONS,
+  preferenceApi,
   type OnboardingAnswers,
-} from '@/features/onboarding/model/options'
-import { STYLE_PICK_MAX } from '@/features/onboarding/model/types'
-import { defaultStyleIds, travelStyles } from '@/mocks/data/member'
+  type TravelStyleId,
+} from '@/features/onboarding'
+import { AppError } from '@/shared/api'
 import { cn } from '@/shared/lib/cn'
 import {
   Button,
   CheckMark,
+  Toast,
   OptionCard,
   Pill,
   ProgressStepHeader,
@@ -45,20 +50,51 @@ const HEADINGS: Record<number, { title: string; description: string }> = {
   },
 }
 
-/** 온보딩 취향 입력 5단계 (디자인 03, 시안 B-1~B-4) · FUNC-001-13 */
+/**
+ * 온보딩 취향 입력 5단계 (디자인 03, 시안 B-1~B-4) · FUNC-001-13
+ * TRAVEL_STYLE_LIST, MEMBER_PREFERENCE_SAVE, MEMBER_ONBOARDING_SKIP
+ */
 export default function OnboardingPage() {
   const navigate = useNavigate()
+  const client = useQueryClient()
   const [params, setParams] = useSearchParams()
   const step = Math.min(Math.max(Number(params.get('step')) || 1, 1), TOTAL)
+  const returnTo = safeReturnTo(params.get('returnTo'))
+  // 회원가입에서 넘어왔으면 메모리에 남은 가입 값(비밀번호 포함)을 지운다
+  useEffect(() => useSignupStore.getState().clear(), [])
+  const travelStyles =
+    useQuery({
+      queryKey: ['travel-styles'],
+      queryFn: preferenceApi.travelStyles,
+      staleTime: Infinity,
+    }).data?.styles ?? []
   const [answers, setAnswers] = useState<OnboardingAnswers>({
-    styleIds: defaultStyleIds,
+    styleIds: [],
     pace: 'packed',
     timeOfDay: 'morning',
     accessible: false,
     pet: false,
   })
+  const done = () => {
+    void client.invalidateQueries({ queryKey: memberKeys.me })
+    navigate(returnTo, { replace: true })
+  }
+  const save = useMutation({
+    mutationFn: () =>
+      preferenceApi.save({ ...answers, styleIds: answers.styleIds as TravelStyleId[] }),
+    onSuccess: done,
+  })
+  // "나중에 하기"는 건너뛴 것으로 남긴다. 이미 마친 계정이면 그냥 넘어간다
+  const skip = useMutation({ mutationFn: preferenceApi.skip, onSettled: done })
+  const error = save.error ?? skip.error
   const update = (patch: Partial<OnboardingAnswers>) => setAnswers((a) => ({ ...a, ...patch }))
-  const goTo = (n: number) => setParams({ step: String(n) })
+  // 복귀 주소는 단계를 옮겨도 남긴다
+  const goTo = (n: number) =>
+    setParams((prev) => {
+      const next = new URLSearchParams(prev)
+      next.set('step', String(n))
+      return next
+    })
 
   const toggleStyle = (id: string) => {
     const list = answers.styleIds
@@ -89,9 +125,13 @@ export default function OnboardingPage() {
           total={TOTAL}
           current={step}
           action={
-            <Link to="/explore" className="text-sm font-semibold text-sub hover:text-ink">
+            <button
+              type="button"
+              onClick={() => skip.mutate()}
+              className="text-sm font-semibold text-sub hover:text-ink"
+            >
               나중에 하기
-            </Link>
+            </button>
           }
         />
       }
@@ -125,7 +165,9 @@ export default function OnboardingPage() {
               다음
             </Button>
           ) : (
-            <Button onClick={() => navigate('/')}>시작하기</Button>
+            <Button disabled={save.isPending} onClick={() => save.mutate()}>
+              시작하기
+            </Button>
           )}
         </>
       }
@@ -266,6 +308,9 @@ export default function OnboardingPage() {
             </p>
           </section>
         </>
+      )}
+      {error instanceof AppError && error.code !== 'ONBOARDING_ALREADY_DONE' && (
+        <Toast onClose={() => save.reset()}>{error.message}</Toast>
       )}
     </StepLayout>
   )

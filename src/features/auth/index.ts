@@ -7,3 +7,16 @@ export { checkPassword, isValidEmail, isValidPassword } from './model/password-p
 export { CodeInput } from './components/code-input'
 export { WithdrawModal } from './components/withdraw-modal'
 export { CODE_TTL_SECONDS, RESEND_COOLDOWN_SECONDS } from './model/verify-code'
+export { RequireAuth } from './components/require-auth'
+export { safeReturnTo, loginPath } from './model/return-to'
+export {
+  startGoogleAuth,
+  consumeOAuthState,
+  redirectUriOf,
+  type OAuthPurpose,
+} from './model/google-oauth'
+export { useSignupStore } from './model/signup-store'
+export { useMe, useLogout, memberKeys } from './api/queries'
+export { authApi, memberApi } from './api/requests'
+export type * from './api/types'
+export { remainingAttempts } from './model/verify-error'

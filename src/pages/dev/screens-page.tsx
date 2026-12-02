@@ -32,7 +32,12 @@ function ScreenList({ screens }: { screens: ScreenLink[] }) {
             <span className="text-[15px] font-semibold">{s.name}</span>
             {s.note && <span className="text-xs text-sub">{s.note}</span>}
           </span>
-          <Link to={s.path} className="font-mono text-xs text-sub hover:text-sky-text">
+          <Link
+            to={s.path}
+            state={s.state}
+            onClick={s.prepare}
+            className="font-mono text-xs text-sub hover:text-sky-text"
+          >
             {s.path}
           </Link>
         </li>

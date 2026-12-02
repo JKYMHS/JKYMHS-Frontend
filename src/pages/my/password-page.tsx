@@ -1,40 +1,78 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { PasswordField, isValidPassword } from '@/features/auth'
-import { accountDemo } from '@/mocks/data/member'
-import { Button } from '@/shared/ui'
+import { PasswordField, isValidPassword, memberApi, memberKeys, useMe } from '@/features/auth'
+import { AppError, useSessionStore } from '@/shared/api'
+import { Button, Toast } from '@/shared/ui'
 import { MySection } from './my-section'
 
-/** 마이페이지 — 비밀번호 변경 (시안 C-3) · FUNC-001-10. 구글 전용 계정은 "비밀번호 설정" */
+/**
+ * 마이페이지 — 비밀번호 변경 (시안 C-3) · FUNC-001-10 · MEMBER_PASSWORD_CHANGE, MEMBER_PASSWORD_SET
+ * 구글로만 가입한 계정(비밀번호 없음)은 "비밀번호 설정"
+ */
 export default function PasswordPage() {
+  const client = useQueryClient()
+  const me = useMe().data
+  const settingNew = me ? !me.hasPassword : false
   const [current, setCurrent] = useState('')
   const [next, setNext] = useState('')
   const [confirm, setConfirm] = useState('')
-  const [wrongCurrent, setWrongCurrent] = useState(false)
-  const ok = current && isValidPassword(next) && next === confirm
+  const [wrongCurrent, setWrongCurrent] = useState<string>()
+  const [notice, setNotice] = useState<string>()
+  const [pending, setPending] = useState(false)
+  const ok = (settingNew || current) && isValidPassword(next) && next === confirm && !pending
+
+  const submit = async () => {
+    setPending(true)
+    try {
+      if (settingNew) {
+        await memberApi.setPassword(next)
+        await client.invalidateQueries({ queryKey: memberKeys.me })
+        setNotice('비밀번호를 정했어요. 이제 이메일로도 로그인할 수 있어요')
+      } else {
+        // 다른 기기는 로그아웃되고, 이 기기는 새 토큰으로 이어서 쓴다
+        const res = await memberApi.changePassword({ currentPassword: current, newPassword: next })
+        useSessionStore.getState().signIn(res.accessToken)
+        setNotice('비밀번호를 바꿨어요. 다른 기기에서는 로그아웃됐어요')
+      }
+      setCurrent('')
+      setNext('')
+      setConfirm('')
+    } catch (e) {
+      if (e instanceof AppError && e.is('INVALID_CURRENT_PASSWORD')) setWrongCurrent(e.message)
+      else setNotice(e instanceof AppError ? e.message : '잠시 후 다시 시도해주세요.')
+    } finally {
+      setPending(false)
+    }
+  }
 
   return (
     <MySection
-      title={accountDemo.googleOnly ? '비밀번호 설정' : '비밀번호 변경'}
-      description="바꾸면 이 기기를 뺀 다른 기기에서는 로그아웃돼요."
+      title={settingNew ? '비밀번호 설정' : '비밀번호 변경'}
+      description={
+        settingNew
+          ? '구글로만 가입한 계정이에요. 비밀번호를 정하면 이메일로도 로그인할 수 있어요.'
+          : '바꾸면 이 기기를 뺀 다른 기기에서는 로그아웃돼요.'
+      }
     >
       <form
         className="flex w-[440px] flex-col gap-5 pt-2"
         onSubmit={(e) => {
           e.preventDefault()
-          // 퍼블리싱용: 서버 확인 대신 "wrong"을 넣으면 틀린 상태를 보여 준다
-          setWrongCurrent(current === 'wrong')
+          if (ok) void submit()
         }}
       >
-        <PasswordField
-          label="현재 비밀번호"
-          value={current}
-          onChange={(v) => {
-            setCurrent(v)
-            setWrongCurrent(false)
-          }}
-          autoComplete="current-password"
-          error={wrongCurrent ? '현재 비밀번호가 맞지 않아요' : undefined}
-        />
+        {!settingNew && (
+          <PasswordField
+            label="현재 비밀번호"
+            value={current}
+            onChange={(v) => {
+              setCurrent(v)
+              setWrongCurrent(undefined)
+            }}
+            autoComplete="current-password"
+            error={wrongCurrent}
+          />
+        )}
         <PasswordField label="새 비밀번호" value={next} onChange={setNext} showRules />
         <PasswordField
           label="새 비밀번호 확인"
@@ -46,17 +84,11 @@ export default function PasswordPage() {
         />
         <div>
           <Button type="submit" disabled={!ok} className="px-[22px]">
-            비밀번호 바꾸기
+            {settingNew ? '비밀번호 정하기' : '비밀번호 바꾸기'}
           </Button>
         </div>
       </form>
-      <div className="mt-[18px] w-[440px] rounded-xl bg-[#F8FAFB] px-4 py-3.5">
-        <p className="mb-1 text-[13px] font-bold">구글로만 가입했다면</p>
-        <p className="text-[13px] leading-normal text-sub">
-          이 탭 이름이 <b className="text-ink">비밀번호 설정</b>이 되고, 현재 비밀번호 대신 이메일
-          인증(6자리 코드)을 먼저 받아요.
-        </p>
-      </div>
+      {notice && <Toast onClose={() => setNotice(undefined)}>{notice}</Toast>}
     </MySection>
   )
 }

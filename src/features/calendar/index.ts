@@ -1,4 +1,4 @@
-export { BulkUploadModal } from './components/bulk-upload-modal'
+export { BulkUploadModal, type BulkTrip, type BulkResult } from './components/bulk-upload-modal'
 export {
   calendarKeys,
   useCalendarStatus,

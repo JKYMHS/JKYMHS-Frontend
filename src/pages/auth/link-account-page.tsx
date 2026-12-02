@@ -1,13 +1,35 @@
-import { useState } from 'react'
-import { Link } from 'react-router'
-import { PasswordField } from '@/features/auth'
-import { accountDemo } from '@/mocks/data/member'
+import { useState, type FormEvent } from 'react'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router'
+import { PasswordField, authApi, safeReturnTo } from '@/features/auth'
+import { AppError, useSessionStore } from '@/shared/api'
 import { MapCanvas } from '@/shared/map'
 import { Button, Logo } from '@/shared/ui'
 
-/** 구글 계정 연결 (시안 A-4) · FUNC-001-02, 001-04 · ACCOUNT_LINK_REQUIRED */
+type LinkState = { linkToken: string; email: string; returnTo?: string }
+
+/** 구글 계정 연결 (시안 A-4) · FUNC-001-02, 001-04 · AUTH_GOOGLE_LINK (LINK_REQUIRED 다음) */
 export default function LinkAccountPage() {
+  const navigate = useNavigate()
+  const link = useLocation().state as LinkState | null
   const [password, setPassword] = useState('')
+  const [error, setError] = useState<string>()
+  const [pending, setPending] = useState(false)
+  // 구글 로그인에서 넘어온 연결 토큰이 없으면 로그인부터
+  if (!link?.linkToken) return <Navigate to="/login" replace />
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    setPending(true)
+    try {
+      const res = await authApi.googleLink({ linkToken: link.linkToken, password })
+      useSessionStore.getState().signIn(res.accessToken)
+      navigate(safeReturnTo(link.returnTo), { replace: true })
+    } catch (err) {
+      setError(err instanceof AppError ? err.message : '잠시 후 다시 시도해주세요.')
+    } finally {
+      setPending(false)
+    }
+  }
 
   return (
     <div className="flex h-full min-h-[720px]">
@@ -34,12 +56,12 @@ export default function LinkAccountPage() {
         </div>
       </section>
       <section className="flex w-[640px] shrink-0 items-center justify-center">
-        <form className="flex w-[400px] flex-col gap-5" onSubmit={(e) => e.preventDefault()}>
+        <form className="flex w-[400px] flex-col gap-5" onSubmit={(e) => void submit(e)}>
           <div className="flex flex-col gap-1.5">
             <h1 className="text-[28px] font-bold tracking-[-0.015em]">이미 가입한 계정이 있어요</h1>
             <p className="text-[15px] leading-normal text-sub">
-              <b className="text-ink">{accountDemo.email}</b>으로 가입한 계정에 이 구글 계정을
-              연결할까요? 본인 확인을 위해 비밀번호를 입력해 주세요.
+              <b className="text-ink">{link.email}</b>으로 가입한 계정에 이 구글 계정을 연결할까요?
+              본인 확인을 위해 비밀번호를 입력해 주세요.
             </p>
           </div>
           <div className="flex items-center gap-3 rounded-xl px-3.5 py-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
@@ -47,8 +69,8 @@ export default function LinkAccountPage() {
               G
             </span>
             <span className="flex flex-col gap-0.5">
-              <span className="text-sm font-semibold">{accountDemo.name}</span>
-              <span className="text-xs text-sub">{accountDemo.email} · Google</span>
+              <span className="text-sm font-semibold">{link.email}</span>
+              <span className="text-xs text-sub">Google 계정</span>
             </span>
           </div>
           <PasswordField
@@ -57,7 +79,12 @@ export default function LinkAccountPage() {
             onChange={setPassword}
             autoComplete="current-password"
           />
-          <Button type="submit" size="xl" disabled={!password}>
+          {error && (
+            <p role="alert" className="-mt-2 text-[13px] font-semibold text-error">
+              {error}
+            </p>
+          )}
+          <Button type="submit" size="xl" disabled={!password || pending}>
             연결하고 로그인
           </Button>
           <div className="flex justify-between text-sm font-semibold text-sub">

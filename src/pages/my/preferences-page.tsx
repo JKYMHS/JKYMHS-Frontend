@@ -1,7 +1,13 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
-import { STYLE_PICK_MAX } from '@/features/onboarding/model/types'
-import { travelStyles } from '@/mocks/data/member'
-import { Button, Chip, Segmented, Toggle, Tray } from '@/shared/ui'
+import {
+  STYLE_PICK_MAX,
+  preferenceApi,
+  type PreferenceResponse,
+  type TravelStyleId,
+} from '@/features/onboarding'
+import { AppError } from '@/shared/api'
+import { Button, Chip, Segmented, Toast, Toggle, Tray } from '@/shared/ui'
 
 type Prefs = {
   styleIds: string[]
@@ -19,15 +25,16 @@ const FIELD_LABEL: Record<keyof Prefs, string> = {
   pet: '반려동물',
 }
 
-/** 저장된 값과 디자인 13처럼 반려동물·스타일을 바꾼 상태 */
-const SAVED: Prefs = {
-  styleIds: ['culture', 'food'],
-  pace: 'packed',
-  timeOfDay: 'morning',
-  accessible: false,
-  pet: false,
+/** 서버 값 → 화면 값. 온보딩 전이라 비어 있으면 기본값 */
+function toPrefs(res: PreferenceResponse): Prefs {
+  return {
+    styleIds: res.styleIds ?? [],
+    pace: res.pace ?? 'packed',
+    timeOfDay: res.timeOfDay ?? 'morning',
+    accessible: res.accessible ?? false,
+    pet: res.pet ?? false,
+  }
 }
-const EDITED: Prefs = { ...SAVED, styleIds: ['culture', 'food', 'nature'], pet: true }
 
 function changedFields(saved: Prefs, draft: Prefs) {
   const keys = Object.keys(saved) as (keyof Prefs)[]
@@ -65,11 +72,31 @@ function Row({
   )
 }
 
-/** 마이페이지 — 취향 설정 (디자인 13) · FUNC-001-14 */
+/** 마이페이지 — 취향 설정 (디자인 13) · FUNC-001-14 · MEMBER_PREFERENCE_QUERY, MEMBER_PREFERENCE_SAVE */
 export default function PreferencesPage() {
-  const [saved, setSaved] = useState(SAVED)
-  const [draft, setDraft] = useState(EDITED)
+  const prefs = useQuery({ queryKey: ['preferences'], queryFn: preferenceApi.get })
+  if (!prefs.data) return <p className="p-10 text-sm text-sub">불러오는 중이에요</p>
+  return <PreferencesForm initial={toPrefs(prefs.data)} />
+}
+
+function PreferencesForm({ initial }: { initial: Prefs }) {
+  const client = useQueryClient()
+  const travelStyles =
+    useQuery({
+      queryKey: ['travel-styles'],
+      queryFn: preferenceApi.travelStyles,
+      staleTime: Infinity,
+    }).data?.styles ?? []
+  const [saved, setSaved] = useState(initial)
+  const [draft, setDraft] = useState(initial)
   const changed = changedFields(saved, draft)
+  const save = useMutation({
+    mutationFn: (p: Prefs) => preferenceApi.save({ ...p, styleIds: p.styleIds as TravelStyleId[] }),
+    onSuccess: (res) => {
+      client.setQueryData(['preferences'], res)
+      setSaved(toPrefs(res))
+    },
+  })
   const update = (patch: Partial<Prefs>) => setDraft((d) => ({ ...d, ...patch }))
   const toggleStyle = (id: string) => {
     const on = draft.styleIds.includes(id)
@@ -168,10 +195,20 @@ export default function PreferencesPage() {
           <Button variant="secondary" size="sm" className="px-3.5" onClick={() => setDraft(saved)}>
             되돌리기
           </Button>
-          <Button size="sm" className="px-[18px]" onClick={() => setSaved(draft)}>
+          <Button
+            size="sm"
+            className="px-[18px]"
+            disabled={draft.styleIds.length === 0 || save.isPending}
+            onClick={() => save.mutate(draft)}
+          >
             저장
           </Button>
         </Tray>
+      )}
+      {save.error && (
+        <Toast onClose={() => save.reset()}>
+          {save.error instanceof AppError ? save.error.message : '잠시 후 다시 시도해주세요.'}
+        </Toast>
       )}
     </section>
   )
