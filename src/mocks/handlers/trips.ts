@@ -384,11 +384,14 @@ export const tripHandlers = [
     const t = findTrip(params.tripId)
     if (!t) return notFound()
     const body = (await request.json()) as VisitCheckSaveRequest
-    t.visit = { checked: body.items.length, total: body.items.length }
+    const p = db.plans.find((x) => x.id === t.confirmedPlanId)
+    const total = p ? p.days.reduce((n, d) => n + d.length, 0) : body.items.length
+    const checked = body.items.filter((i) => i.visited).length
+    t.visit = { checked: total, total }
     return HttpResponse.json({
-      status: 'DONE',
-      checked: body.items.length,
-      total: body.items.length,
+      status: body.items.length >= total ? 'DONE' : 'PENDING',
+      checked,
+      total,
     })
   }),
   http.post(

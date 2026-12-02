@@ -1,10 +1,11 @@
 import { useState } from 'react'
+import type { Companion } from '@/features/recommend/api/types'
 import { tripLengthLabel } from '@/shared/lib/date'
 import { Button, Chip, Modal, TextField } from '@/shared/ui'
 
 const NAME_MAX = 30
 
-export type TripInfo = { name: string; start: string; end: string; companion: string }
+export type TripInfo = { name: string; start: string; end: string; companion: Companion }
 
 /** 여행 상세 "여행 정보 수정" · FUNC-004-04. 이름·기간·동행 */
 export function TripInfoModal({
@@ -17,7 +18,7 @@ export function TripInfoModal({
   open: boolean
   onOpenChange: (open: boolean) => void
   initial: TripInfo
-  companions: string[]
+  companions: { code: Companion; label: string }[]
   onSave: (info: TripInfo) => void
 }) {
   const [info, setInfo] = useState(initial)
@@ -80,12 +81,12 @@ export function TripInfoModal({
         <div className="flex flex-wrap gap-2">
           {companions.map((c) => (
             <Chip
-              key={c}
-              selected={info.companion === c}
-              onClick={() => set({ companion: c })}
+              key={c.code}
+              selected={info.companion === c.code}
+              onClick={() => set({ companion: c.code })}
               className="px-3.5 py-2 text-sm"
             >
-              {c}
+              {c.label}
             </Chip>
           ))}
         </div>

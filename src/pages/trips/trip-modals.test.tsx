@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { db } from '@/mocks/db/state'
 import { renderRoute } from '@/test/render-route'
@@ -21,27 +21,41 @@ describe('새 여행 만들기 (E-1)', () => {
   })
 })
 
-describe('방문 확인 (E-3)', () => {
+describe('방문 확인 (E-3) · FUNC-003-09 · VISIT_CHECK_*', () => {
   it('못 갔어요를 고르면 별점이 꺼지고, 저장하면 배너가 사라진다', async () => {
-    renderRoute('/trips?modal=visit')
-    const dialog = await screen.findByRole('dialog', { name: '고궁과 정동 야행' })
-    expect(within(dialog).getByRole('radiogroup', { name: '경복궁 만족도' })).toBeInTheDocument()
-
-    await userEvent.click(
-      within(within(dialog).getByRole('radiogroup', { name: '경복궁 방문 여부' })).getByRole(
-        'radio',
-        {
-          name: '못 갔어요',
-        },
-      ),
-    )
+    renderRoute('/trips')
+    await userEvent.click(await screen.findByRole('button', { name: '방문 확인' }))
+    const dialog = await screen.findByRole('dialog', { name: '가을 억새 하늘공원' })
+    const visit = (name: string, label: string) =>
+      userEvent.click(
+        within(within(dialog).getByRole('radiogroup', { name: `${name} 방문 여부` })).getByRole(
+          'radio',
+          { name: label },
+        ),
+      )
+    await visit('하늘공원', '다녀왔어요')
+    expect(within(dialog).getByRole('radiogroup', { name: '하늘공원 만족도' })).toBeInTheDocument()
+    await visit('서울억새축제', '못 갔어요')
     expect(
-      within(dialog).queryByRole('radiogroup', { name: '경복궁 만족도' }),
+      within(dialog).queryByRole('radiogroup', { name: '서울억새축제 만족도' }),
     ).not.toBeInTheDocument()
 
     await userEvent.click(within(dialog).getByRole('button', { name: '저장' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('방문 1/2을 저장했어요')
     expect(screen.queryByText(/다녀오셨나요/)).not.toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('방문 2/9을 저장했어요')
+  })
+})
+
+describe('내 여행 목록 (11-1) · FUNC-004-03 · TRIP_LIST', () => {
+  it('필터별 개수와 다가오는·지난 여행을 나눠 보여 준다', async () => {
+    renderRoute('/trips')
+    expect(await screen.findByRole('button', { name: '확정 전 1' })).toBeInTheDocument()
+    expect(screen.getByText('다가오는 여행 3')).toBeInTheDocument()
+    expect(screen.getByText('지난 여행 1')).toBeInTheDocument()
+    const row = screen.getAllByRole('row').find((r) => r.textContent?.includes('부산 해운대'))!
+    expect(row).toHaveTextContent('아직 확정 전')
+    await userEvent.click(screen.getByRole('button', { name: '확정 전 1' }))
+    await waitFor(() => expect(screen.getAllByRole('row')).toHaveLength(1))
   })
 })
 

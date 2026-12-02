@@ -58,7 +58,7 @@ export function CourseTimeline({
                 )}
               >
                 <span className="flex flex-col gap-0.5">
-                  <span className="text-sm font-semibold">{item.picked ?? item.label}</span>
+                  <span className="text-sm font-semibold">{item.picked?.name ?? item.label}</span>
                   {item.picked && <span className="text-xs text-sub">{item.label}</span>}
                 </span>
                 <button

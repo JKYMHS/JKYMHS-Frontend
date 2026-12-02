@@ -1,8 +1,9 @@
-import { act, fireEvent, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { db } from '@/mocks/db/state'
 import { renderRoute } from '@/test/render-route'
 
-const PATH = '/trips/t-palace/plans/p-basic/edit'
+const PATH = '/trips/1/plans/1/edit'
 
 const names = () =>
   within(screen.getByRole('list', { name: '1일차 일정' }))
@@ -15,7 +16,7 @@ async function openMenu(name: string, item: string) {
   await userEvent.click(await screen.findByRole('menuitem', { name: item }))
 }
 
-describe('일정 편집 (10) · FUNC-004-02', () => {
+describe('일정 편집 (10) · FUNC-004-02 · PLAN_DETAIL, PLAN_SAVE, ROUTE_CALCULATE', () => {
   it('처음에는 변경 0, 임시 직선 안내가 없다', async () => {
     renderRoute(PATH)
     expect(await screen.findByText(/저장 안 된 변경/)).toHaveTextContent('저장 안 된 변경 0')
@@ -55,11 +56,11 @@ describe('일정 편집 (10) · FUNC-004-02', () => {
     await press('Space')
     spy.mockRestore()
 
-    expect(names().slice(0, 2)).toEqual(['북촌 한옥마을', '경복궁'])
+    expect(names().slice(0, 2)).toEqual(['국립현대미술관 서울', '경복궁'])
     expect(screen.getByText(/저장 안 된 변경/)).toHaveTextContent('저장 안 된 변경 1')
     await userEvent.click(screen.getByRole('button', { name: '경로 다시 계산' }))
+    expect(await screen.findByText('1일차 경로와 시각을 다시 계산했어요')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '경로 다시 계산' })).not.toBeInTheDocument()
-    expect(screen.getByText('1일차 경로와 시각을 다시 계산했어요')).toBeInTheDocument()
   })
 
   it('다른 일차로 옮기면 그 일차 끝에 붙는다', async () => {
@@ -74,6 +75,7 @@ describe('일정 편집 (10) · FUNC-004-02', () => {
   it('체류 시간을 바꾸면 끝나는 시각이 바뀐다', async () => {
     renderRoute(PATH)
     await openMenu('경복궁', '체류 시간 바꾸기')
+    // 경복궁은 10:00부터 1시간 30분
     const dialog = screen.getByRole('dialog', { name: '체류 시간 바꾸기' })
     await userEvent.click(within(dialog).getByRole('radio', { name: '2시간' }))
     await userEvent.click(within(dialog).getByRole('button', { name: '바꾸기' }))
@@ -104,7 +106,7 @@ describe('일정 편집 (10) · FUNC-004-02', () => {
     const dialog = screen.getByRole('dialog', { name: '장소 추가' })
     await userEvent.click(within(dialog).getByRole('tab', { name: '검색' }))
     await userEvent.type(within(dialog).getByRole('textbox', { name: '장소 검색' }), '청계')
-    await userEvent.click(within(dialog).getByRole('button', { name: '청계천 추가' }))
+    await userEvent.click(await within(dialog).findByRole('button', { name: '청계천 추가' }))
     expect(within(dialog).getByRole('button', { name: '청계천 추가됨' })).toBeDisabled()
     await userEvent.keyboard('{Escape}')
     expect(names().at(-1)).toBe('청계천')
@@ -120,6 +122,27 @@ describe('일정 편집 (10) · FUNC-004-02', () => {
   it('디자인 10 상태(?state=reordered)는 끌던 중과 임시 직선을 보여 준다', async () => {
     renderRoute(`${PATH}?state=reordered`)
     expect(await screen.findByRole('button', { name: '경로 다시 계산' })).toBeInTheDocument()
-    expect(screen.getByText(/저장 안 된 변경/)).toHaveTextContent('저장 안 된 변경 3')
+    expect(screen.getByText(/저장 안 된 변경/)).toHaveTextContent('저장 안 된 변경 1')
+  })
+
+  it('저장하면 서버에 순서·시각·메모를 보내고 여행 상세로 간다', async () => {
+    const { router } = renderRoute(PATH)
+    await openMenu('덕수궁', '삭제')
+    await userEvent.click(screen.getByRole('button', { name: '저장하기' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/trips/1'))
+    const saved = db.plans.find((p) => p.id === 1)!
+    expect(saved.version).toBe(2)
+    expect(saved.days[0].map((s) => s.contentId)).toEqual([101, 112, 102, 3])
+  })
+
+  it('다른 기기에서 먼저 고쳤으면(SCHEDULE_VERSION_CONFLICT) 안내하고 최신 내용을 다시 받는다', async () => {
+    renderRoute(PATH)
+    await openMenu('덕수궁', '삭제')
+    db.plans.find((p) => p.id === 1)!.version = 5
+    await userEvent.click(screen.getByRole('button', { name: '저장하기' }))
+    expect(
+      await screen.findByText('다른 기기에서 일정이 수정되었습니다. 최신 내용을 불러옵니다.'),
+    ).toBeInTheDocument()
+    await waitFor(() => expect(names()).toContain('덕수궁'))
   })
 })

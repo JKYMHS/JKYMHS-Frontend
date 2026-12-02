@@ -1,26 +1,30 @@
 import { ChevronLeft, Plus } from 'lucide-react'
-import { useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
 import {
+  COMPANION_LABEL,
+  COMPANION_OPTIONS,
   CourseMap,
   DayTabs,
-  PLAN_NAME_MAX,
   PlanStatusChip,
   RenameModal,
   TripInfoModal,
+  courseFromPlan,
+  courseRoutes,
+  toTripPlan,
+  tripDday,
+  usePlanDetail,
+  useTripDetail,
+  useTripMutations,
   type CourseStop,
-  type TripInfo,
+  type TripDetailResponse,
   type TripPlan,
 } from '@/features/trip'
-import {
-  demoCourse,
-  newTripOptions,
-  tripDetail,
-  tripPlans as initialPlans,
-} from '@/mocks/data/course'
+import { AppError } from '@/shared/api'
 import { dayColor } from '@/shared/config/day-colors'
 import { cn } from '@/shared/lib/cn'
-import { formatMonthDay } from '@/shared/lib/date'
+import { formatPeriod } from '@/shared/lib/date'
+import { appToday } from '@/shared/lib/today'
 import { MapPanel } from '@/shared/map'
 import {
   Button,
@@ -43,63 +47,61 @@ type Dialog =
 type Notice = { text: string; action?: { label: string; onClick: () => void } }
 
 const GRID = 'grid grid-cols-[minmax(0,1fr)_72px_56px_56px_28px] gap-3'
+const SYNC_TEXT = {
+  synced: ['● 동기화됨', 'text-done'],
+  changed: ['● 변경 있음', 'text-warn'],
+  none: ['○ 캘린더에 올리기 전', 'text-sub'],
+} as const
 
-/** 여행 상세 — 일정안 관리 (디자인 11-2) · FUNC-004-04, 05, 08, 005-03 */
+/** 여행 상세 — 일정안 관리 (디자인 11-2) · FUNC-004-04, 05, 08, 005-03 · TRIP_DETAIL, PLAN_* */
 export default function TripDetailPage() {
+  const tripId = Number(useParams().tripId)
+  const trip = useTripDetail(tripId)
+  if (trip.isError) {
+    return (
+      <p role="alert" className="p-10 text-sm text-sub">
+        {trip.error.message}{' '}
+        <Link to="/trips" className="font-semibold text-sky-text">
+          내 여행으로
+        </Link>
+      </p>
+    )
+  }
+  if (!trip.data) return <p className="p-10 text-sm text-sub">불러오는 중이에요</p>
+  return <TripDetailView trip={trip.data} />
+}
+
+function TripDetailView({ trip }: { trip: TripDetailResponse }) {
   const navigate = useNavigate()
-  const [info, setInfo] = useState<TripInfo>({
-    name: tripDetail.title,
-    start: tripDetail.start,
-    end: tripDetail.end,
-    companion: tripDetail.companion,
-  })
-  const [tripPlans, setPlans] = useState(initialPlans)
-  const [planId, setPlanId] = useState(initialPlans[0].id)
+  const m = useTripMutations(trip.id)
+  const plans = trip.plans.map(toTripPlan)
+  const [planId, setPlanId] = useState<number | undefined>(trip.confirmedPlanId ?? plans[0]?.id)
+  const plan = plans.find((p) => p.id === planId) ?? plans[0]
+  const detail = usePlanDetail(trip.id, plan?.id)
+  const course = detail.data ? courseFromPlan(detail.data) : undefined
   const [day, setDay] = useState(1)
   const [dialog, setDialog] = useState<Dialog>()
   const [notice, setNotice] = useState<Notice>()
-  const seq = useRef(0)
-  const plan = tripPlans.find((p) => p.id === planId) ?? tripPlans[0]
-  const trip = {
-    ...tripDetail,
-    title: info.name,
-    period: `${formatMonthDay(info.start)} – ${formatMonthDay(info.end)}`,
-  }
-  const hasConfirmed = tripPlans.some((p) => p.status === '확정')
   const close = () => setDialog(undefined)
+  const fail = (e: unknown) =>
+    setNotice({ text: e instanceof AppError ? e.message : '잠시 후 다시 시도해주세요.' })
 
-  const duplicate = (source: TripPlan) => {
-    seq.current += 1
-    const copy: TripPlan = {
-      ...source,
-      id: `${source.id}-copy-${seq.current}`,
-      name: `${source.name} 사본`.slice(0, PLAN_NAME_MAX),
-      status: '초안',
-      origin: '방금 복제함',
-    }
-    setPlans((list) => {
-      const i = list.findIndex((p) => p.id === source.id)
-      return [...list.slice(0, i + 1), copy, ...list.slice(i + 1)]
+  const sync = trip.calendar?.sync ?? 'none'
+  const hasConfirmed = trip.confirmedPlanId !== null
+  const regions = trip.regions.map((r) => r.fullName).join('·')
+  const stops = (course?.timeline[day] ?? []).filter(
+    (item): item is CourseStop => item.kind === 'place',
+  )
+  const editPath = plan ? `/trips/${trip.id}/plans/${plan.id}/edit` : ''
+
+  const duplicate = (source: TripPlan) =>
+    m.copyPlan.mutate(source.id, {
+      onSuccess: (res) => {
+        setPlanId(res.id)
+        setNotice({ text: `"${source.name} 사본"을 만들었어요` })
+      },
+      onError: fail,
     })
-    setPlanId(copy.id)
-    setNotice({ text: `"${copy.name}"을 만들었어요` })
-  }
-
-  const addBlankPlan = () => {
-    seq.current += 1
-    const blank: TripPlan = {
-      id: `p-new-${seq.current}`,
-      name: '새 일정안',
-      status: '초안',
-      places: 0,
-      moveTime: '0:00',
-      origin: '방금 직접 만듦',
-    }
-    setPlans((list) => [...list, blank])
-    navigate(`/trips/${trip.id}/plans/${blank.id}/edit`)
-  }
-  const stops = demoCourse.timeline[day].filter((item): item is CourseStop => item.kind === 'place')
-  const editPath = `/trips/${trip.id}/plans/${plan.id}/edit`
 
   return (
     <SplitLayout
@@ -113,12 +115,16 @@ export default function TripDetailPage() {
               <div className="flex flex-col gap-1.5">
                 <h1 className="text-[26px] font-bold tracking-[-0.015em]">{trip.title}</h1>
                 <span className="text-sm text-sub">
-                  {trip.meta} · <span className="font-mono">{trip.period}</span> · {info.companion}{' '}
-                  · {tripDetail.departure}
+                  {regions} ·{' '}
+                  <span className="font-mono">{formatPeriod(trip.startDate, trip.endDate)}</span> ·{' '}
+                  {COMPANION_LABEL[trip.companion]}
+                  {trip.origin && ` · ${trip.origin.name} 출발`}
                 </span>
               </div>
               <div className="flex items-center gap-2">
-                <DdayBadge className="px-2 py-1 text-[13px]">{trip.dday}</DdayBadge>
+                <DdayBadge className="px-2 py-1 text-[13px]">
+                  {tripDday(trip.startDate, trip.endDate, appToday())}
+                </DdayBadge>
                 <Button
                   variant="secondary"
                   size="xs"
@@ -134,9 +140,13 @@ export default function TripDetailPage() {
                     {
                       label: '여행 복제',
                       onSelect: () =>
-                        setNotice({
-                          text: `"${trip.title} 사본" 여행을 만들었어요`,
-                          action: { label: '내 여행 보기', onClick: () => navigate('/trips') },
+                        m.copy.mutate(undefined, {
+                          onSuccess: () =>
+                            setNotice({
+                              text: `"${trip.title} 사본" 여행을 만들었어요`,
+                              action: { label: '내 여행 보기', onClick: () => navigate('/trips') },
+                            }),
+                          onError: fail,
                         }),
                     },
                     {
@@ -152,7 +162,7 @@ export default function TripDetailPage() {
               <h2 className="text-base font-bold">
                 일정안{' '}
                 <span className="font-mono text-[13px] font-semibold text-sky-text">
-                  {tripPlans.length}
+                  {plans.length}
                 </span>
               </h2>
               <MoreMenu
@@ -173,13 +183,21 @@ export default function TripDetailPage() {
                   {
                     label: '직접 만들기',
                     hint: '빈 일정안에 장소를 담아요',
-                    onSelect: addBlankPlan,
+                    onSelect: () =>
+                      m.createPlan.mutate(undefined, {
+                        onSuccess: (res) => navigate(`/trips/${trip.id}/plans/${res.id}/edit`),
+                        onError: fail,
+                      }),
                   },
-                  {
-                    label: `"${plan.name}" 복제`,
-                    hint: '선택한 일정안을 초안으로 복사해요',
-                    onSelect: () => duplicate(plan),
-                  },
+                  ...(plan
+                    ? [
+                        {
+                          label: `"${plan.name}" 복제`,
+                          hint: '선택한 일정안을 초안으로 복사해요',
+                          onSelect: () => duplicate(plan),
+                        },
+                      ]
+                    : []),
                 ]}
               />
             </div>
@@ -197,8 +215,8 @@ export default function TripDetailPage() {
             <span />
           </div>
           <div className="px-3 pt-1">
-            {tripPlans.map((p) => {
-              const on = p.id === planId
+            {plans.map((p) => {
+              const on = p.id === plan?.id
               return (
                 <div
                   key={p.id}
@@ -240,8 +258,8 @@ export default function TripDetailPage() {
                       {
                         label: '삭제',
                         danger: true,
-                        disabled: tripPlans.length === 1,
-                        hint: tripPlans.length === 1 ? '마지막 일정안은 지울 수 없어요' : undefined,
+                        disabled: plans.length === 1,
+                        hint: plans.length === 1 ? '마지막 일정안은 지울 수 없어요' : undefined,
                         onSelect: () => setDialog({ type: 'delete-plan', plan: p }),
                       },
                     ]}
@@ -253,20 +271,27 @@ export default function TripDetailPage() {
           <div className="flex min-h-0 flex-1 flex-col gap-1.5 px-6 pt-5 pb-24">
             <div className="flex items-center justify-between border-b border-line">
               <DayTabs
-                days={demoCourse.days}
+                days={course?.days ?? []}
                 value={day}
                 onChange={setDay}
                 detail={() => ''}
                 className="[&>button]:py-[9px] [&>button]:text-sm"
               />
-              <span className="text-xs text-sub">
-                {plan.name} 미리보기 ·{' '}
-                <Link to={editPath} className="font-semibold text-sky-text">
-                  편집
-                </Link>
-              </span>
+              {plan && (
+                <span className="text-xs text-sub">
+                  {plan.name} 미리보기 ·{' '}
+                  <Link to={editPath} className="font-semibold text-sky-text">
+                    편집
+                  </Link>
+                </span>
+              )}
             </div>
-            <ol className="overflow-y-auto">
+            <ol aria-label={`${day}일차 장소`} className="overflow-y-auto">
+              {stops.length === 0 && (
+                <li className="py-4 text-sm text-sub">
+                  아직 담은 장소가 없어요. 편집에서 장소를 담아 주세요
+                </li>
+              )}
               {stops.map((s) => (
                 <li
                   key={s.id}
@@ -286,22 +311,33 @@ export default function TripDetailPage() {
           </div>
           <PanelTray className="gap-2.5 pl-[18px]">
             <span className="flex-1 text-[13px] text-sub">
-              <strong className="font-semibold text-ink">{plan.name}</strong> · {plan.status}
-              {plan.status === '확정' ? (
+              {plan && (
+                <>
+                  <strong className="font-semibold text-ink">{plan.name}</strong> · {plan.status}
+                </>
+              )}
+              {plan?.status === '확정' ? (
                 <>
                   {' · '}
-                  <span className="font-semibold text-done">● 동기화됨</span>
+                  <span className={cn('font-semibold', SYNC_TEXT[sync][1])}>
+                    {SYNC_TEXT[sync][0]}
+                  </span>
                 </>
               ) : (
                 !hasConfirmed && <span className="font-semibold text-warn"> · 아직 확정 전</span>
               )}
             </span>
-            <Button variant="secondary" size="sm" onClick={() => navigate(editPath)}>
+            <Button
+              variant="secondary"
+              size="sm"
+              disabled={!plan}
+              onClick={() => navigate(editPath)}
+            >
               편집
             </Button>
             <Button
               size="sm"
-              disabled={plan.status !== '확정'}
+              disabled={plan?.status !== '확정'}
               onClick={() => navigate(`/trips/${trip.id}/calendar`)}
             >
               캘린더에 올리기
@@ -311,32 +347,50 @@ export default function TripDetailPage() {
       }
       right={
         <>
-          <CourseMap
-            activeDay={day}
-            routes={demoCourse.days.map((d) => ({ day: d.day, points: demoCourse.points[d.day] }))}
-          />
-          <MapPanel className="top-4 left-4 flex flex-col gap-1 px-3.5 py-3 whitespace-nowrap">
-            <span className="flex items-center gap-1 text-[13px] font-bold">
-              {plan.name}
-              <PlanStatusChip status={plan.status} className="ml-1 px-[7px]" />
-            </span>
-            <span className="text-xs text-sub">
-              확정된 일정안만 캘린더에 올라가요 ·{' '}
-              <span className="font-semibold text-done">● 동기화됨</span>
-            </span>
-          </MapPanel>
+          <CourseMap activeDay={day} routes={course ? courseRoutes(course) : []} />
+          {plan && (
+            <MapPanel className="top-4 left-4 flex flex-col gap-1 px-3.5 py-3 whitespace-nowrap">
+              <span className="flex items-center gap-1 text-[13px] font-bold">
+                {plan.name}
+                <PlanStatusChip status={plan.status} className="ml-1 px-[7px]" />
+              </span>
+              <span className="text-xs text-sub">
+                확정된 일정안만 캘린더에 올라가요 ·{' '}
+                <span className={cn('font-semibold', SYNC_TEXT[sync][1])}>
+                  {SYNC_TEXT[sync][0]}
+                </span>
+              </span>
+            </MapPanel>
+          )}
 
           {dialog?.type === 'info' && (
             <TripInfoModal
               open
               onOpenChange={close}
-              initial={info}
-              companions={newTripOptions.companions}
-              onSave={(next) => {
-                setInfo(next)
-                close()
-                setNotice({ text: '여행 정보를 저장했어요' })
+              initial={{
+                name: trip.title,
+                start: trip.startDate,
+                end: trip.endDate,
+                companion: trip.companion,
               }}
+              companions={COMPANION_OPTIONS}
+              onSave={(next) =>
+                m.update.mutate(
+                  {
+                    title: next.name,
+                    startDate: next.start,
+                    endDate: next.end,
+                    companion: next.companion,
+                  },
+                  {
+                    onSuccess: () => {
+                      close()
+                      setNotice({ text: '여행 정보를 저장했어요' })
+                    },
+                    onError: fail,
+                  },
+                )
+              }
             />
           )}
           {dialog?.type === 'rename' && (
@@ -344,10 +398,12 @@ export default function TripDetailPage() {
               open
               onOpenChange={close}
               initial={dialog.plan.name}
-              onSave={(name) => {
-                setPlans((list) => list.map((p) => (p.id === dialog.plan.id ? { ...p, name } : p)))
-                close()
-              }}
+              onSave={(name) =>
+                m.renamePlan.mutate(
+                  { planId: dialog.plan.id, name },
+                  { onSuccess: close, onError: fail },
+                )
+              }
             />
           )}
           <ConfirmDialog
@@ -355,15 +411,22 @@ export default function TripDetailPage() {
             onOpenChange={close}
             className="w-[440px]"
             title={dialog?.type === 'confirm' ? `"${dialog.plan.name}"을 확정할까요?` : ''}
-            description="지금 확정안은 초안이 되고, 캘린더에 올린 일정은 새 확정안으로 바뀌어요."
+            description={
+              trip.calendar
+                ? '확정을 바꾸면 캘린더 항목도 새 일정안으로 바뀌어요.'
+                : '지금 확정안은 초안이 돼요. 확정된 일정안만 캘린더에 올릴 수 있어요.'
+            }
             confirmLabel="확정하기"
             onConfirm={() => {
               if (dialog?.type !== 'confirm') return
-              setPlans((list) =>
-                list.map((p) => ({ ...p, status: p.id === dialog.plan.id ? '확정' : '초안' })),
-              )
-              setPlanId(dialog.plan.id)
-              close()
+              const target = dialog.plan
+              m.confirm.mutate(target.id, {
+                onSuccess: () => {
+                  setPlanId(target.id)
+                  close()
+                },
+                onError: fail,
+              })
             }}
           />
           <ConfirmDialog
@@ -380,10 +443,17 @@ export default function TripDetailPage() {
             confirmLabel="삭제"
             onConfirm={() => {
               if (dialog?.type !== 'delete-plan') return
-              const rest = tripPlans.filter((p) => p.id !== dialog.plan.id)
-              setPlans(rest)
-              if (planId === dialog.plan.id) setPlanId(rest[0].id)
-              close()
+              const target = dialog.plan
+              m.removePlan.mutate(target.id, {
+                onSuccess: () => {
+                  if (planId === target.id) setPlanId(plans.find((p) => p.id !== target.id)?.id)
+                  close()
+                },
+                onError: (e) => {
+                  close()
+                  fail(e)
+                },
+              })
             }}
           />
           <ConfirmDialog
@@ -392,9 +462,11 @@ export default function TripDetailPage() {
             className="w-[440px]"
             tone="danger"
             title="여행을 삭제할까요?"
-            description={`일정안 ${tripPlans.length}개와 캘린더에 올린 일정이 함께 지워져요.`}
+            description={`일정안 ${plans.length}개와 캘린더에 올린 일정이 함께 지워져요.`}
             confirmLabel="여행 삭제"
-            onConfirm={() => navigate('/trips')}
+            onConfirm={() =>
+              m.remove.mutate(undefined, { onSuccess: () => navigate('/trips'), onError: fail })
+            }
           />
           {notice && (
             <Toast

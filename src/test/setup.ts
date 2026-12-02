@@ -2,6 +2,7 @@ import '@testing-library/jest-dom/vitest'
 import { cleanup, configure } from '@testing-library/react'
 import { afterAll, afterEach, beforeAll, beforeEach } from 'vitest'
 import { useCompareStore } from '@/features/compare'
+import { emptyDraft, useRecommendDraftStore } from '@/features/recommend'
 import { resetDb } from '@/mocks/db/state'
 import { MOCK_ACCESS_TOKEN } from '@/mocks/handlers/utils'
 import { server } from '@/mocks/server'
@@ -29,7 +30,9 @@ afterAll(() => server.close())
 beforeEach(() => {
   resetDb()
   localStorage.clear()
+  sessionStorage.clear()
   useCompareStore.setState({ ids: [] })
+  useRecommendDraftStore.setState({ draft: emptyDraft() })
   useSessionStore.getState().signIn(MOCK_ACCESS_TOKEN)
 })
 

@@ -95,12 +95,12 @@ export const recommendHandlers = [
     if (!rec) return notFound()
     if (rec.polls < STEPS.length) {
       const step = STEPS[rec.polls]
-      rec.polls += 1
+      if (!rec.stuck) rec.polls += 1
       return HttpResponse.json({
         requestId: rec.id,
         status: 'PENDING',
         step,
-        stepIndex: rec.polls,
+        stepIndex: STEPS.indexOf(step) + 1,
         stepTotal: STEPS.length,
         pollAfterMs: POLL_MS,
         progress: { candidateCount: 143, selectedCount: 26 },

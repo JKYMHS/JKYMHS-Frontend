@@ -1,7 +1,13 @@
 import type { EditItem } from './types'
 import { moveToDay, parseRange, reorder, retime, stayLabel, withStay } from './edit-plan'
 
-const item = (id: string, time: string): EditItem => ({ id, name: id, time, point: { x: 0, y: 0 } })
+const item = (id: string, time: string): EditItem => ({
+  id,
+  contentId: 0,
+  name: id,
+  time,
+  position: { lat: 37.5, lng: 127 },
+})
 
 describe('일정 편집 계산 (FUNC-004-02)', () => {
   it('시간 범위를 분으로 읽는다', () => {

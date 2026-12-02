@@ -15,22 +15,37 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
+import { useQueryClient } from '@tanstack/react-query'
 import { ChevronLeft, GripVertical, Plus } from 'lucide-react'
 import { useState } from 'react'
-import { useNavigate, useParams, useSearchParams } from 'react-router'
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
+import { recommendApi } from '@/features/recommend'
 import {
   AddPlaceModal,
   CourseMap,
   DayTabs,
+  courseDay,
+  courseFromPlan,
+  courseRoutes,
+  editDaysFromPlan,
   editPlan,
   MemoModal,
+  planApi,
   StayTimeModal,
+  tripKeys,
+  usePlanDetail,
+  useTripDetail,
+  type DayRoute,
   type EditItem,
+  type PlanDetailResponse,
+  type TripDetailResponse,
 } from '@/features/trip'
-import { addPlaceCandidates, demoCourse, editDemo, editItems } from '@/mocks/data/course'
+import { AppError } from '@/shared/api'
 import { dayColor } from '@/shared/config/day-colors'
 import { cn } from '@/shared/lib/cn'
-import { MapPanel } from '@/shared/map'
+import { formatPeriod } from '@/shared/lib/date'
+import { fromMinutes } from '@/shared/lib/time'
+import { decodePolyline, MapPanel, type LatLng, type RouteMode } from '@/shared/map'
 import {
   Button,
   ConfirmDialog,
@@ -49,39 +64,79 @@ type Dialog =
   | { type: 'leave' }
 
 type Notice = { text: string; undo?: () => void }
+type Segments = Record<number, DayRoute['segments']>
 
-/** 여행 상세 "직접 만들기"로 만든 일정안(p-new-…)은 빈 상태로 시작한다 */
-const emptyDays = (): editPlan.EditDays =>
-  Object.fromEntries(demoCourse.days.map((d) => [d.day, []]))
-
-const cloneDays = (): editPlan.EditDays =>
-  Object.fromEntries(
-    Object.entries(editItems).map(([d, items]) => [d, items.map((i) => ({ ...i }))]),
-  )
+let tempSeq = 0
 
 /**
- * 일정 편집 (디자인 10) · FUNC-003-06, 004-02, 06
+ * 일정 편집 (디자인 10) · FUNC-003-06, 004-02, 06 · PLAN_DETAIL, PLAN_SAVE, ROUTE_CALCULATE
  * 끌어서 순서 바꾸기(dnd-kit), 항목 메뉴(다른 일차로 옮기기·체류 시간·메모·삭제), 장소 추가,
  * 순서가 바뀌면 임시 직선 + "경로 다시 계산". `?state=reordered`는 디자인 10처럼 끌던 중 상태.
  */
 export default function PlanEditPage() {
+  const tripId = Number(useParams().tripId)
+  const planId = Number(useParams().planId)
+  const trip = useTripDetail(tripId)
+  const plan = usePlanDetail(tripId, planId)
+  // 버전 충돌 안내는 편집기가 새로 그려져도 남아야 해서 여기 둔다
+  const [conflict, setConflict] = useState<string>()
+  const error = trip.error ?? plan.error
+  if (error) {
+    return (
+      <p role="alert" className="p-10 text-sm text-sub">
+        {error.message}{' '}
+        <Link to={`/trips/${tripId}`} className="font-semibold text-sky-text">
+          여행으로
+        </Link>
+      </p>
+    )
+  }
+  if (!trip.data || !plan.data) return <p className="p-10 text-sm text-sub">불러오는 중이에요</p>
+  // 버전이 바뀌면(저장·충돌 후 다시 받기) 새 내용으로 다시 시작한다
+  return (
+    <>
+      <PlanEditor
+        key={plan.data.version}
+        trip={trip.data}
+        plan={plan.data}
+        onConflict={setConflict}
+      />
+      {conflict && <Toast onClose={() => setConflict(undefined)}>{conflict}</Toast>}
+    </>
+  )
+}
+
+function PlanEditor({
+  trip,
+  plan,
+  onConflict,
+}: {
+  trip: TripDetailResponse
+  plan: PlanDetailResponse
+  onConflict: (message: string) => void
+}) {
   const navigate = useNavigate()
-  const { tripId, planId } = useParams()
+  const client = useQueryClient()
   const [params] = useSearchParams()
   const demo = params.get('state') === 'reordered'
+  const courseDays = plan.days.map((d) => courseDay(d.dayNumber, d.date))
+  const origin: LatLng | undefined = plan.origin ?? undefined
 
   const [day, setDay] = useState(1)
-  const [days, setDays] = useState(planId?.startsWith('p-new') ? emptyDays : cloneDays)
-  const [staleDays, setStaleDays] = useState<number[]>(demo ? [1] : [])
-  const [changes, setChanges] = useState(demo ? editDemo.unsavedChanges : 0)
-  const [selectedId, setSelectedId] = useState<string | undefined>(
-    demo ? editDemo.draggingId : undefined,
+  const [days, setDays] = useState(() => editDaysFromPlan(plan))
+  const [segments, setSegments] = useState<Segments>(() =>
+    Object.fromEntries(courseRoutes(courseFromPlan(plan)).map((r) => [r.day, r.segments])),
   )
-  const [title, setTitle] = useState(demoCourse.title)
+  const [staleDays, setStaleDays] = useState<number[]>(demo ? [1] : [])
+  const [changes, setChanges] = useState(demo ? 1 : 0)
+  const [selectedId, setSelectedId] = useState<string>()
+  const [title, setTitle] = useState(trip.title)
   const [dialog, setDialog] = useState<Dialog>()
   const [notice, setNotice] = useState<Notice>()
+  const [saving, setSaving] = useState(false)
+  const [recalcing, setRecalcing] = useState(false)
 
-  const items = days[day]
+  const items = days[day] ?? []
   const totalPlaces = Object.values(days).flat().length
   const full = totalPlaces >= editPlan.MAX_PLACES
   const stale = staleDays.includes(day)
@@ -89,7 +144,9 @@ export default function PlanEditPage() {
     .flat()
     .filter((i) => i.warning).length
   const dayLabel = (d: number) => `${d}일차`
-
+  const tripPath = `/trips/${trip.id}`
+  const fail = (e: unknown) =>
+    setNotice({ text: e instanceof AppError ? e.message : '잠시 후 다시 시도해주세요.' })
   /** 일정을 바꾸고, 순서·구성이 바뀐 일차는 경로를 임시 직선으로 둔다 */
   const update = (next: editPlan.EditDays, staleFor: number[]) => {
     setDays(next)
@@ -125,10 +182,75 @@ export default function PlanEditPage() {
     })
   }
 
-  const recalc = () => {
-    setDays({ ...days, [day]: editPlan.retime(items) })
-    setStaleDays((prev) => prev.filter((d) => d !== day))
-    setNotice({ text: `${dayLabel(day)} 경로와 시각을 다시 계산했어요` })
+  /** 경로 다시 계산 (ROUTE_CALCULATE): 구간별 수단·시간·선을 받아 시각을 다시 매긴다 */
+  const recalc = async () => {
+    const stops = items.map((i) => i.position)
+    const from = day === 1 && origin ? [origin, ...stops] : stops
+    const pairs = from.slice(1).map((to, i) => ({ from: from[i], to }))
+    setRecalcing(true)
+    try {
+      const { routes } = pairs.length
+        ? await recommendApi.calculateRoutes({ segments: pairs, companion: trip.companion })
+        : { routes: [] }
+      const offset = from.length - stops.length // 첫날은 출발지 → 첫 장소 구간이 앞에 있다
+      let cursor = editPlan.parseRange(items[0]?.time ?? '10:00 – 10:00').start
+      const retimed = items.map((item, i) => {
+        if (i > 0) cursor += routes[i - 1 + offset]?.minutes ?? editPlan.TEMP_GAP_MINUTES
+        const next = editPlan.placeAt(item, cursor)
+        cursor = editPlan.parseRange(next.time).end
+        return next
+      })
+      setDays({ ...days, [day]: retimed })
+      setSegments((prev) => ({
+        ...prev,
+        [day]: routes.map((r, i) => ({
+          mode: r.mode as RouteMode,
+          path: r.polyline ? decodePolyline(r.polyline) : [pairs[i].from, pairs[i].to],
+        })),
+      }))
+      setStaleDays((prev) => prev.filter((d) => d !== day))
+      setNotice({ text: `${dayLabel(day)} 경로와 시각을 다시 계산했어요` })
+    } catch (e) {
+      fail(e)
+    } finally {
+      setRecalcing(false)
+    }
+  }
+
+  /** 저장 (PLAN_SAVE): version이 다르면 다른 기기에서 고친 것이라 최신 내용을 다시 받는다 */
+  const save = async () => {
+    setSaving(true)
+    try {
+      await planApi.save(trip.id, plan.id, {
+        version: plan.version,
+        name: plan.name,
+        tripTitle: title.trim() !== trip.title ? title.trim() : undefined,
+        items: Object.entries(days).flatMap(([d, list]) =>
+          list.map((item, i) => {
+            const { start, end } = editPlan.parseRange(item.time)
+            return {
+              itemId: item.itemId,
+              contentId: item.contentId,
+              dayNumber: Number(d),
+              sortOrder: i + 1,
+              startTime: fromMinutes(start),
+              endTime: fromMinutes(end),
+              stayMinutes: end - start,
+              memo: item.memo ?? null,
+            }
+          }),
+        ),
+      })
+      await client.invalidateQueries({ queryKey: tripKeys.all })
+      navigate(tripPath)
+    } catch (e) {
+      if (e instanceof AppError && e.is('SCHEDULE_VERSION_CONFLICT')) {
+        onConflict(e.message)
+        void client.invalidateQueries({ queryKey: tripKeys.plan(trip.id, plan.id) })
+      } else fail(e)
+    } finally {
+      setSaving(false)
+    }
   }
 
   return (
@@ -140,7 +262,7 @@ export default function PlanEditPage() {
               <button
                 type="button"
                 aria-label="뒤로"
-                onClick={() => (changes > 0 ? setDialog({ type: 'leave' }) : navigate(-1))}
+                onClick={() => (changes > 0 ? setDialog({ type: 'leave' }) : navigate(tripPath))}
                 className="text-sub hover:text-ink"
               >
                 <ChevronLeft size={16} />
@@ -152,18 +274,21 @@ export default function PlanEditPage() {
                 className="h-11 flex-1 rounded-[10px] border border-line px-3 text-lg font-bold outline-none focus:border-sky"
               />
               <span className="text-[13px] font-semibold text-sub">
-                기간 <span className="font-mono text-ink">{editDemo.period}</span>
+                기간{' '}
+                <span className="font-mono text-ink">
+                  {formatPeriod(trip.startDate, trip.endDate)}
+                </span>
               </span>
             </div>
             <div className="flex items-center border-b border-line">
               <DayTabs
-                days={demoCourse.days}
+                days={courseDays}
                 value={day}
                 onChange={(d) => {
                   setDay(d)
                   setSelectedId(undefined)
                 }}
-                detail={(d) => `${days[d.day].length}곳`}
+                detail={(d) => `${days[d.day]?.length ?? 0}곳`}
               />
               <WarningText className="ml-auto text-[13px]">경고 {warnings}</WarningText>
             </div>
@@ -193,7 +318,7 @@ export default function PlanEditPage() {
                     selected={item.id === selectedId}
                     onSelect={() => setSelectedId(item.id)}
                     menu={[
-                      ...demoCourse.days
+                      ...courseDays
                         .filter((d) => d.day !== day)
                         .map((d) => ({
                           label: `${dayLabel(d.day)}로 옮기기`,
@@ -244,15 +369,11 @@ export default function PlanEditPage() {
               variant="secondary"
               size="sm"
               className="px-3.5"
-              onClick={() => (changes > 0 ? setDialog({ type: 'leave' }) : navigate(-1))}
+              onClick={() => (changes > 0 ? setDialog({ type: 'leave' }) : navigate(tripPath))}
             >
               취소
             </Button>
-            <Button
-              size="sm"
-              className="px-[18px]"
-              onClick={() => navigate(`/trips/${tripId ?? 't-palace'}`)}
-            >
+            <Button size="sm" className="px-[18px]" disabled={saving} onClick={() => void save()}>
               저장하기
             </Button>
           </PanelTray>
@@ -265,8 +386,14 @@ export default function PlanEditPage() {
             routes={[
               {
                 day,
-                points: items.map((i) => i.point),
-                modes: stale ? items.slice(1).map(() => 'temp' as const) : undefined,
+                stops: items.map((i) => i.position),
+                // 순서가 바뀐 일차는 서버 경로 대신 임시 직선
+                segments: stale
+                  ? items.slice(1).map((p, i) => ({
+                      path: [items[i].position, p.position],
+                      mode: 'temp' as const,
+                    }))
+                  : segments[day],
               },
             ]}
           />
@@ -275,7 +402,8 @@ export default function PlanEditPage() {
               순서가 바뀌어 임시로 직선 연결했어요
               <button
                 type="button"
-                onClick={recalc}
+                onClick={() => void recalc()}
+                disabled={recalcing}
                 className="rounded-full bg-sky px-3.5 py-[7px] font-semibold hover:bg-[#178BD3]"
               >
                 경로 다시 계산
@@ -313,20 +441,22 @@ export default function PlanEditPage() {
               open
               onOpenChange={() => setDialog(undefined)}
               dayLabel={dayLabel(day)}
-              candidates={addPlaceCandidates}
+              near={items.at(-1)?.position}
               addedIds={Object.values(days)
                 .flat()
-                .map((i) => i.id)}
+                .map((i) => i.contentId)}
               onAdd={(c) => {
                 const start = editPlan.nextStart(items)
+                tempSeq += 1
                 const added: EditItem = {
-                  id: c.id,
+                  id: `new-${tempSeq}`,
+                  contentId: c.id,
                   name: c.name,
                   time: editPlan.formatRange(start, start + c.stay),
-                  point: c.point,
+                  position: c.position,
                 }
                 update({ ...days, [day]: [...items, added] }, [day])
-                setSelectedId(c.id)
+                setSelectedId(added.id)
               }}
             />
           )}
@@ -338,7 +468,7 @@ export default function PlanEditPage() {
             tone="danger"
             cancelLabel="계속 편집"
             confirmLabel="나가기"
-            onConfirm={() => navigate(-1)}
+            onConfirm={() => navigate(tripPath)}
           />
           {notice && (
             <Toast
