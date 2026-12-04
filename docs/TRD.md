@@ -75,7 +75,7 @@ src/
 │  ├─ map/               # 카카오맵 래퍼, 마커, 경로 선, 반경
 │  ├─ lib/               # KST 날짜, 숫자 표시, 검증 스키마
 │  └─ config/            # 환경 변수 읽기
-├─ mocks/                # MSW 핸들러·목업 데이터
+├─ mocks/                # MSW: handlers/(경로별 응답) · db/(메모리 DB, 테스트마다 초기화) · data/(화면 전용 예시)
 └─ test/                 # 테스트 공용 설정·유틸
 e2e/                     # Playwright 시나리오
 ```
@@ -176,6 +176,8 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 
 ### 5.1 클라이언트 구성
 
+- 앱 시작(`app/bootstrap.ts`): 목업 모드면 MSW 워커를 띄우고, `POST /api/auth/reissue`로 세션을 복구한 뒤 화면을 그린다.
+- 요청 함수는 `features/*/api/requests.ts`에, 응답 타입은 `features/*/api/types.ts`에 둔다. 화면은 이 함수를 TanStack Query로 부른다.
 - 기본 주소는 `VITE_API_BASE_URL`. 개발 중에는 Vite 프록시로 같은 출처처럼 보내 쿠키·CORS 문제를 피한다(`/api` → 백엔드).
 - 요청·응답 타입은 `features/*/api/types.ts`에 API 명세를 그대로 옮겨 정의한다. 명세가 바뀌면 이 파일과 MSW 핸들러를 함께 고친다.
 - 날짜는 `YYYY-MM-DD`, 시각은 `HH:mm` 문자열 그대로 받고, 계산은 `shared/lib/date`의 KST 함수만 쓴다.
