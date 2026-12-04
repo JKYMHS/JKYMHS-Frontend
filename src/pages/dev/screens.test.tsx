@@ -10,7 +10,7 @@ const EXPECTED: Record<string, string> = {
   '02-2': '약관에 동의해 주세요',
   '03': '어떤 여행을 좋아하세요?',
   '03-5': '이번 주말 축제',
-  '03-6': '반경 1km 안의 축제와 관광지',
+  '03-6': '서울 종로구 · 고궁 · 운영 중 ~18:00',
   '04': '이 장소들로 코스 추천',
   '04-2': '롯데월드타워 서울스카이',
   '05': '함께 가기 좋은 곳',
@@ -22,7 +22,7 @@ const EXPECTED: Record<string, string> = {
   '07-4': '누구와 가세요?',
   '07-5': '꼭 가고 싶은 곳이 있나요?',
   '08': '코스를 짜고 있어요',
-  '09': '고궁과 정동 야행 1박 2일',
+  '09': '고궁과 정동 야행',
   '10': '경로 다시 계산',
   '11-1': '여행마다 일정안을 여러 개 두고, 하나를 확정해요',
   '11-2': '일정안 추가',
@@ -39,10 +39,11 @@ describe('기준 디자인 27개 화면', () => {
     expect(Object.keys(EXPECTED)).toHaveLength(27)
   })
 
-  it.each(SCREENS.map((s) => [s.id, s.path] as const))(
+  it.each(SCREENS.map((s) => [s.id, s.path, s] as const))(
     '%s (%s) 화면을 그린다',
-    async (id, path) => {
-      renderRoute(path)
+    async (id, path, s) => {
+      s.prepare?.()
+      renderRoute(path, s.state)
       expect((await screen.findAllByText(EXPECTED[id], { exact: false })).length).toBeGreaterThan(0)
     },
   )
@@ -75,10 +76,11 @@ describe('디자인 없던 화면 18개 (시안)', () => {
     expect(Object.keys(DRAFT_EXPECTED)).toHaveLength(18)
   })
 
-  it.each(DRAFT_SCREENS.map((s) => [s.id, s.path] as const))(
+  it.each(DRAFT_SCREENS.map((s) => [s.id, s.path, s] as const))(
     '%s (%s) 화면을 그린다',
-    async (id, path) => {
-      renderRoute(path)
+    async (id, path, s) => {
+      s.prepare?.()
+      renderRoute(path, s.state)
       expect(
         (await screen.findAllByText(DRAFT_EXPECTED[id], { exact: false })).length,
       ).toBeGreaterThan(0)

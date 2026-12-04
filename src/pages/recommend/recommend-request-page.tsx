@@ -1,5 +1,8 @@
-import { useState, type ReactNode } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router'
+import { consentApi } from '@/features/consent'
+import { useRegions } from '@/features/explore'
 import {
   CompanionStep,
   DepartureStep,
@@ -11,28 +14,22 @@ import {
   canExtendTrip,
   exceedsCapacity,
   extendTripEnd,
+  recommendApi,
   useCurrentLocation,
+  useMustVisit,
+  usePlaceSearch,
+  usePreferences,
+  useQuota,
+  useRecommendDraftStore,
+  type Companion,
+  type CompanionOption,
   type DepartureOption,
   type RecommendDraft,
 } from '@/features/recommend'
-import { accountDemo, demoPreferences } from '@/mocks/data/member'
-import {
-  calendarMonth,
-  calendarPastBefore,
-  companionOptions,
-  departureResults,
-  districtOptions,
-  initialDraft,
-  moreDistrictOptions,
-  mustVisitCandidates,
-  mustVisitSearchPool,
-  recentDepartures,
-  recommendQuota,
-  resolveDemoAddress,
-  regionOptions,
-  startTimeOptions,
-} from '@/mocks/data/recommend'
+import { useTripDetail } from '@/features/trip'
+import { AppError, isReady } from '@/shared/api'
 import { formatShortRange, tripLengthLabel } from '@/shared/lib/date'
+import { appToday } from '@/shared/lib/today'
 import {
   Button,
   ConfirmDialog,
@@ -40,13 +37,23 @@ import {
   ProgressStepHeader,
   StepHeading,
   StepLayout,
+  Toast,
 } from '@/shared/ui'
 
 const TOTAL = 5
+/** 1단계에서 처음 보이는 구·군 수. 나머지는 "+N" */
+const DISTRICTS_SHOWN = 8
+const START_TIMES = ['09:00', '10:00', '11:00', '13:00'] as const
+const TIME_OF_DAY_START = { early: '09:00', morning: '10:00', afternoon: '13:00' } as const
+const TIME_OF_DAY_LABEL = { early: '이른 아침', morning: '오전', afternoon: '점심 이후' } as const
 
-const knownMustVisitIds = new Set(
-  [...mustVisitCandidates, ...mustVisitSearchPool].map((place) => place.id),
-)
+const COMPANIONS: CompanionOption[] = [
+  { id: 'alone', name: '혼자', description: '내 페이스대로, 1인 입장 가능한 곳 위주' },
+  { id: 'couple', name: '연인', description: '야경·산책로·분위기 좋은 식당' },
+  { id: 'friends', name: '친구', description: '체험·축제·먹거리, 이동이 조금 길어도 괜찮아요' },
+  { id: 'kids', name: '아이 동반', description: '고르면 아이 나이를 한 번 더 물어봐요' },
+  { id: 'parents', name: '부모님', description: '걷는 거리 짧게, 쉬는 시간 넉넉하게' },
+]
 
 const HEADINGS: Record<number, { title: string; description: string }> = {
   1: { title: '어디로 갈까요?', description: '시·도를 고르고, 원하면 구·군까지 좁혀 주세요.' },
@@ -70,69 +77,153 @@ function readStep(value: string | null) {
   return Number.isInteger(n) && n >= 1 && n <= TOTAL ? n : 1
 }
 
-/** 추천 요청 5단계 (디자인 07-1 ~ 07-5) · FUNC-002-07, 003-01 */
+/** 단계마다 다음으로 가기 전에 채워야 하는 값 */
+function stepReady(step: number, d: RecommendDraft) {
+  if (step === 1) return d.regionId !== undefined
+  if (step === 2) return Boolean(d.start && d.end)
+  if (step === 3) return Boolean(d.origin)
+  if (step === 4)
+    return Boolean(d.companion) && (d.companion !== 'kids' || Boolean(d.childAgeGroup))
+  return true
+}
+
+/** 추천 요청 5단계 (디자인 07-1 ~ 07-5) · FUNC-002-07, 003-01 · RECOMMEND_QUOTA, RECOMMEND_REQUEST */
 export default function RecommendRequestPage() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [params, setParams] = useSearchParams()
   const step = readStep(params.get('step'))
-  // 탐색·찜의 비교 담기에서 넘어오면 비교 장소(처음 10개)로 채운다 (PRD 002-08)
-  const handoff = (useLocation().state as { mustVisitIds?: string[] } | null)?.mustVisitIds
-  const [draft, setDraft] = useState<RecommendDraft>(() =>
-    handoff
-      ? { ...initialDraft, mustVisitIds: handoff.filter((id) => knownMustVisitIds.has(id)) }
-      : initialDraft,
-  )
-  const [overPaceOpen, setOverPaceOpen] = useState(false)
-  const [departureQuery, setDepartureQuery] = useState('서울역')
-  const [viewMonth, setViewMonth] = useState(calendarMonth)
-  const [current, setCurrent] = useState<DepartureOption>()
-  const [locationConsent, setLocationConsent] = useState(accountDemo.consents.location)
+  const draft = useRecommendDraftStore((s) => s.draft)
+  const update = useRecommendDraftStore((s) => s.update)
+  const regions = useRegions().data?.regions ?? []
+  const quota = useQuota().data
+  const preferences = usePreferences().data
+  const pace = preferences?.pace ?? 'relaxed'
+  const today = appToday()
+  const [viewMonth, setViewMonth] = useState(() => ({
+    year: Number((draft.start ?? today).slice(0, 4)),
+    month: Number((draft.start ?? today).slice(5, 7)),
+  }))
+  const [departureQuery, setDepartureQuery] = useState('')
+  const places = usePlaceSearch(departureQuery).data?.items ?? []
+  const [mustQuery, setMustQuery] = useState('')
+  const must = useMustVisit(draft.mustVisitIds, mustQuery, { start: draft.start, end: draft.end })
   const [consentOpen, setConsentOpen] = useState(false)
-  const { status: locateStatus, locate } = useCurrentLocation(resolveDemoAddress)
+  const client = useQueryClient()
+  const consents = useQuery({ queryKey: ['consents'], queryFn: consentApi.list })
+  const locationAgreed = consents.data?.consents.some((c) => c.type === 'LOCATION' && c.agreed)
+  const [overPaceOpen, setOverPaceOpen] = useState(false)
+  const [error, setError] = useState<string>()
+  const [submitting, setSubmitting] = useState(false)
+  const { status: locateStatus, locate } = useCurrentLocation(async (lat, lng) => {
+    const res = await recommendApi.reverseGeocode(lat, lng)
+    return { name: '현재 위치', address: res.roadAddress ?? res.address, lat, lng }
+  })
 
-  // 위치 동의 확인 → 브라우저 권한 → 좌표를 주소로 (PRD 003-01). 좌표는 저장하지 않는다
+  // 비교·상세에서 넘어오면 그 장소들로 꼭 포함할 장소를 채운다 (PRD 002-08, 002-09)
+  const handoff = (location.state as { mustVisitIds?: number[] } | null)?.mustVisitIds
+  useEffect(() => {
+    if (handoff) update({ mustVisitIds: handoff.slice(0, MUST_VISIT_LIMIT) })
+  }, [handoff, update])
+  // 지워진 콘텐츠는 뺀다
+  const missing = must.missingIds
+  useEffect(() => {
+    if (missing.length) {
+      update({
+        mustVisitIds: useRecommendDraftStore
+          .getState()
+          .draft.mustVisitIds.filter((id) => !missing.includes(id)),
+      })
+    }
+  }, [missing, update])
+
+  // 처음이면 취향의 선호 시간대와 지난 추천 동행으로 채운다
+  useEffect(() => {
+    if (preferences?.timeOfDay && !draft.start) {
+      update({ startTime: TIME_OF_DAY_START[preferences.timeOfDay] })
+    }
+  }, [preferences?.timeOfDay]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (quota?.defaults.companion && !draft.companion)
+      update({ companion: quota.defaults.companion })
+  }, [quota?.defaults.companion]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 여행 상세 "AI로 추천받기": 그 여행의 기간·동행·출발지로 채우고 같은 여행에 저장한다 (PRD 003-05)
+  const tripId = params.get('tripId') ? Number(params.get('tripId')) : undefined
+  const trip = useTripDetail(tripId).data
+  useEffect(() => {
+    if (!trip) return
+    update({
+      start: trip.startDate,
+      end: trip.endDate,
+      companion: trip.companion,
+      childAgeGroup: trip.childAgeGroup ?? undefined,
+      origin: trip.origin ?? undefined,
+    })
+  }, [trip, update])
+
   const applyCurrentLocation = async () => {
-    const address = await locate()
-    if (!address) return
-    setCurrent({ id: 'current', name: '현재 위치', address })
-    update({ departureId: 'current' })
+    const origin = await locate()
+    if (origin) update({ origin: { ...origin, current: true } })
   }
+  // 어느 여행에 추가할지(tripId)는 단계를 옮겨도 남긴다
+  const goTo = (n: number) =>
+    setParams({ step: String(n), ...(tripId ? { tripId: String(tripId) } : {}) })
 
-  const update = (patch: Partial<RecommendDraft>) => setDraft((d) => ({ ...d, ...patch }))
-  const goTo = (n: number) => setParams({ step: String(n) })
-
-  const region = regionOptions.find((r) => r.id === draft.regionId)
-  const departureOptions = [...(current ? [current] : []), ...departureResults]
-  const departure = departureOptions.find((d) => d.id === draft.departureId)
-  const companion = companionOptions.find((c) => c.id === draft.companionId)
-  const regionLabel = [region?.name, draft.districts.join(', ')].filter(Boolean).join(' · ')
+  const region = regions.find((r) => r.id === draft.regionId)
+  const districts = region?.children ?? []
+  const districtNames = districts.filter((d) => draft.districtIds.includes(d.id)).map((d) => d.name)
+  const companion = COMPANIONS.find((c) => c.id === draft.companion)
+  const regionLabel = [region?.name, districtNames.join(', ')].filter(Boolean).join(' · ')
   const length = draft.start && draft.end ? tripLengthLabel(draft.start, draft.end) : undefined
-  const canNext = step !== 2 || Boolean(draft.start && draft.end)
+  const canNext = stepReady(step, draft)
+  const allReady = [1, 2, 3, 4].every((s) => stepReady(s, draft))
 
-  // 추천 요청. 5단계 입력값은 allowOverPace까지 담아 넘긴다
-  const requestCourse = (next: RecommendDraft) =>
-    navigate('/recommend/r-demo?status=pending', { state: { draft: next } })
+  /** 추천 요청 (RECOMMEND_REQUEST). allowOverPace는 서버가 반영하면 쓰인다 (api-readiness overPace) */
+  const requestCourse = async (next: RecommendDraft) => {
+    if (!allReady) return setError('앞 단계를 먼저 채워 주세요')
+    setSubmitting(true)
+    try {
+      const res = await recommendApi.create({
+        regionId: next.regionId!,
+        districtIds: next.districtIds,
+        startDate: next.start!,
+        endDate: next.end!,
+        startTime: next.startTime,
+        origin: {
+          name: next.origin!.name,
+          address: next.origin!.address,
+          lat: next.origin!.lat,
+          lng: next.origin!.lng,
+        },
+        companion: next.companion!,
+        childAgeGroup: next.companion === 'kids' ? next.childAgeGroup : undefined,
+        indoor: next.indoor,
+        requiredContentIds: next.mustVisitIds,
+        targetTripId: tripId,
+        ...(next.allowOverPace && isReady('overPace') ? { allowOverPace: true } : {}),
+      })
+      navigate(`/recommend/${res.requestId}`, { state: { draft: next } })
+    } catch (e) {
+      setError(e instanceof AppError ? e.message : '잠시 후 다시 시도해주세요.')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   // 꼭 포함할 장소가 여행 일수 × 페이스 상한을 넘으면 확인을 거친다 (PRD 003-01)
   const overPace =
     Boolean(draft.start && draft.end) &&
-    exceedsCapacity(draft.mustVisitIds.length, draft.start!, draft.end!, demoPreferences.pace)
-  const onSubmit = () => (overPace ? setOverPaceOpen(true) : requestCourse(draft))
+    exceedsCapacity(draft.mustVisitIds.length, draft.start!, draft.end!, pace)
+  const onSubmit = () =>
+    overPace ? setOverPaceOpen(true) : void requestCourse({ ...draft, allowOverPace: false })
   // 하루 늘렸는데도 넘으면 모달을 그대로 열어 두고 늘어난 기간으로 다시 묻는다
   const onExtend = () => {
-    const extended = { ...draft, end: extendTripEnd(draft.end!) }
-    setDraft(extended)
-    if (
-      exceedsCapacity(
-        extended.mustVisitIds.length,
-        extended.start!,
-        extended.end!,
-        demoPreferences.pace,
-      )
-    )
-      return
+    const extended = { ...draft, end: extendTripEnd(draft.end!), allowOverPace: false }
+    update({ end: extended.end })
+    if (exceedsCapacity(extended.mustVisitIds.length, extended.start!, extended.end!, pace)) return
     setOverPaceOpen(false)
-    requestCourse(extended)
+    void requestCourse(extended)
   }
 
   // 트레이에는 지금까지 고른 값을 칩으로 모은다 (디자인 07 트레이)
@@ -143,13 +234,26 @@ export default function RecommendRequestPage() {
     chips.push(
       <>
         <span className="font-mono">{formatShortRange(draft.start, draft.end)}</span> · {length} ·{' '}
-        <span className="font-mono">{draft.startTime === 'custom' ? '직접' : draft.startTime}</span>
+        <span className="font-mono">{draft.startTime}</span>
       </>,
     )
   }
   if (step >= 3 && length) chips.push(length)
-  if (step >= 3 && departure) chips.push(`${departure.name} 출발`)
+  if (step >= 3 && draft.origin) chips.push(`${draft.origin.name} 출발`)
   if (step >= 4 && companion) chips.push(companion.name)
+
+  const departureResults: DepartureOption[] = [
+    ...(draft.origin
+      ? [{ id: 'selected', name: draft.origin.name, address: draft.origin.address ?? '' }]
+      : []),
+    ...places
+      .filter((p) => p.name !== draft.origin?.name)
+      .map((p) => ({
+        id: p.placeId,
+        name: p.name,
+        address: [p.roadAddress ?? p.address, p.category].filter(Boolean).join(' · '),
+      })),
+  ]
 
   return (
     <StepLayout
@@ -179,20 +283,22 @@ export default function RecommendRequestPage() {
           )}
           {step < 5 ? (
             <div className="flex min-w-0 flex-1 gap-1.5 overflow-hidden">
-              {chips.map((chip, i) => (
+              {chips.filter(Boolean).map((chip, i) => (
                 <Pill key={i}>{chip}</Pill>
               ))}
             </div>
           ) : (
             <>
               <span className="flex-1 text-[13px] text-sub">
-                {[region?.name, length, departure?.name, companion?.name].join(' · ')} · 장소{' '}
-                <span className="font-mono text-ink">{draft.mustVisitIds.length}</span>
+                {[region?.name, length, draft.origin?.name, companion?.name]
+                  .filter(Boolean)
+                  .join(' · ')}{' '}
+                · 장소 <span className="font-mono text-ink">{draft.mustVisitIds.length}</span>
               </span>
               <span className="text-[13px] text-sub">
                 남은 추천{' '}
                 <span className="font-mono font-semibold text-ink">
-                  {recommendQuota.left}/{recommendQuota.total}
+                  {quota ? `${quota.left}/${quota.total}` : '-'}
                 </span>
               </span>
             </>
@@ -202,7 +308,9 @@ export default function RecommendRequestPage() {
               다음
             </Button>
           ) : (
-            <Button onClick={onSubmit}>코스 추천받기</Button>
+            <Button disabled={submitting || quota?.left === 0} onClick={onSubmit}>
+              코스 추천받기
+            </Button>
           )}
         </>
       }
@@ -216,7 +324,9 @@ export default function RecommendRequestPage() {
           step === 5 && (
             <button
               type="button"
-              onClick={() => navigate('/recommend/r-demo?status=pending')}
+              onClick={() =>
+                void requestCourse({ ...draft, mustVisitIds: [], allowOverPace: false })
+              }
               className="text-sm font-semibold text-sub hover:text-ink"
             >
               건너뛰기
@@ -226,26 +336,35 @@ export default function RecommendRequestPage() {
       />
       {step === 1 && (
         <RegionStep
-          regions={regionOptions}
-          districts={districtOptions}
-          moreDistricts={moreDistrictOptions}
-          regionId={draft.regionId}
-          selectedDistricts={draft.districts}
-          onRegionChange={(regionId) => update({ regionId, districts: [] })}
-          onDistrictsChange={(districts) => update({ districts })}
+          regions={regions.map((r) => ({
+            id: String(r.id),
+            name: r.name,
+            festivals: r.festivalCount,
+            attractions: r.attractionCount.toLocaleString('ko-KR'),
+          }))}
+          districts={districts.slice(0, DISTRICTS_SHOWN).map((d) => d.name)}
+          moreDistricts={districts.slice(DISTRICTS_SHOWN).map((d) => d.name)}
+          regionId={draft.regionId !== undefined ? String(draft.regionId) : ''}
+          selectedDistricts={districtNames}
+          onRegionChange={(id) => update({ regionId: Number(id), districtIds: [] })}
+          onDistrictsChange={(names) =>
+            update({
+              districtIds: districts.filter((d) => names.includes(d.name)).map((d) => d.id),
+            })
+          }
         />
       )}
       {step === 2 && (
         <PeriodStep
           year={viewMonth.year}
           month={viewMonth.month}
-          today={calendarPastBefore}
+          today={today}
           onMonthChange={setViewMonth}
           start={draft.start}
           end={draft.end}
           startTime={draft.startTime}
-          startTimeOptions={startTimeOptions}
-          preferenceLabel="오전"
+          startTimeOptions={START_TIMES}
+          preferenceLabel={TIME_OF_DAY_LABEL[preferences?.timeOfDay ?? 'morning']}
           onRangeChange={(range) => update(range)}
           onStartTimeChange={(startTime) => update({ startTime })}
         />
@@ -253,30 +372,48 @@ export default function RecommendRequestPage() {
       {step === 3 && (
         <DepartureStep
           query={departureQuery}
-          results={[...(current ? [current] : []), ...(departureQuery ? departureResults : [])]}
+          results={departureResults}
           locateStatus={locateStatus}
           onUseCurrentLocation={() =>
-            locationConsent ? applyCurrentLocation() : setConsentOpen(true)
+            locationAgreed ? void applyCurrentLocation() : setConsentOpen(true)
           }
-          recent={recentDepartures}
-          selectedId={draft.departureId}
+          recent={[]}
+          selectedId={draft.origin ? 'selected' : ''}
           onQueryChange={setDepartureQuery}
-          onSelect={(departureId) => update({ departureId })}
+          onSelect={(id) => {
+            const p = places.find((x) => x.placeId === id)
+            if (p) {
+              update({
+                origin: {
+                  name: p.name,
+                  address: p.roadAddress ?? p.address ?? undefined,
+                  lat: p.lat,
+                  lng: p.lng,
+                },
+              })
+              setDepartureQuery('')
+            }
+          }}
         />
       )}
       {step === 4 && (
         <CompanionStep
-          options={companionOptions}
-          companionId={draft.companionId}
+          options={COMPANIONS}
+          companionId={draft.companion}
+          childAgeGroup={draft.childAgeGroup}
           indoor={draft.indoor}
-          onCompanionChange={(companionId) => update({ companionId })}
+          onCompanionChange={(id) => update({ companion: id as Companion })}
+          onChildAgeChange={(childAgeGroup) => update({ childAgeGroup })}
           onIndoorChange={(indoor) => update({ indoor })}
         />
       )}
       {step === 5 && (
         <MustVisitStep
-          candidates={mustVisitCandidates}
-          searchPool={mustVisitSearchPool}
+          picked={must.picked}
+          candidates={must.candidates}
+          searchResults={must.searchResults}
+          query={mustQuery}
+          onQueryChange={setMustQuery}
           selectedIds={draft.mustVisitIds}
           limit={MUST_VISIT_LIMIT}
           onChange={(mustVisitIds) => update({ mustVisitIds })}
@@ -292,7 +429,7 @@ export default function RecommendRequestPage() {
           onExtend={onExtend}
           onKeep={() => {
             setOverPaceOpen(false)
-            requestCourse({ ...draft, allowOverPace: true })
+            void requestCourse({ ...draft, allowOverPace: true })
           }}
         />
       )}
@@ -303,12 +440,17 @@ export default function RecommendRequestPage() {
         title="위치 정보 이용에 동의할까요?"
         description="현재 위치를 출발지 주소로 바꾸는 데만 쓰고, 좌표는 저장하지 않아요. 마이페이지 계정에서 언제든 끌 수 있어요."
         confirmLabel="동의하고 사용하기"
-        onConfirm={() => {
-          setLocationConsent(true)
+        onConfirm={async () => {
           setConsentOpen(false)
+          // 위치 정보 이용 동의를 저장하고 바로 쓴다 (PRD 001-15)
+          await consentApi
+            .update({ consents: [{ type: 'LOCATION', agreed: true }] })
+            .then(() => client.invalidateQueries({ queryKey: ['consents'] }))
+            .catch(() => undefined)
           void applyCurrentLocation()
         }}
       />
+      {error && <Toast onClose={() => setError(undefined)}>{error}</Toast>}
     </StepLayout>
   )
 }

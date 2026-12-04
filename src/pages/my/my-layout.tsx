@@ -1,7 +1,8 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { NavLink, Outlet, useNavigate } from 'react-router'
-import { WithdrawModal } from '@/features/auth'
-import { demoUser, withdrawSummary } from '@/mocks/data/member'
+import { WithdrawModal, memberApi, memberKeys, useLogout, useMe } from '@/features/auth'
+import { AppError, useSessionStore } from '@/shared/api'
 import { cn } from '@/shared/lib/cn'
 import { ConfirmDialog } from '@/shared/ui'
 
@@ -13,11 +14,31 @@ const MENU = [
   { to: '/my/password', label: '비밀번호 변경' },
 ]
 
-/** 마이페이지 사이드 메뉴 (디자인 13, 시안 C-4·C-5) · FUNC-001-04, 10~12, 14, 15, 002-06, 005-01 */
+/**
+ * 마이페이지 사이드 메뉴 (디자인 13, 시안 C-4·C-5) · FUNC-001-04, 10~12, 14, 15, 002-06, 005-01
+ * MEMBER_ME_QUERY, AUTH_LOGOUT, MEMBER_WITHDRAW_SUMMARY, MEMBER_WITHDRAW
+ */
 export default function MyLayout() {
   const navigate = useNavigate()
+  const client = useQueryClient()
+  const me = useMe().data
+  const logout = useLogout()
   const [logoutOpen, setLogoutOpen] = useState(false)
   const [withdrawOpen, setWithdrawOpen] = useState(false)
+  const summary = useQuery({
+    queryKey: memberKeys.withdrawSummary,
+    queryFn: memberApi.withdrawSummary,
+    enabled: withdrawOpen,
+  }).data
+  const withdraw = useMutation({
+    mutationFn: (password: string) => memberApi.withdraw({ password }),
+    // 탈퇴는 로그인으로 보내지 않고 검색 시작으로 간다
+    onSuccess: () => {
+      useSessionStore.getState().signOut({ leaving: true })
+      client.clear()
+      navigate('/', { replace: true })
+    },
+  })
 
   return (
     <div className="relative flex min-h-0 flex-1">
@@ -25,8 +46,8 @@ export default function MyLayout() {
         <div className="flex items-center gap-3 px-3 pb-5">
           <span className="size-11 rounded-full bg-map" />
           <span className="flex flex-col gap-0.5">
-            <span className="text-base font-bold">{demoUser.name}</span>
-            <span className="text-xs text-sub">{demoUser.email}</span>
+            <span className="text-base font-bold">{me?.nickname}</span>
+            <span className="text-xs text-sub">{me?.email}</span>
           </span>
         </div>
         <nav aria-label="마이페이지" className="flex flex-col gap-1">
@@ -69,14 +90,33 @@ export default function MyLayout() {
         title="로그아웃할까요?"
         description="이 기기에서만 로그아웃돼요. 다른 기기는 그대로예요."
         confirmLabel="로그아웃"
-        onConfirm={() => navigate('/login')}
+        onConfirm={() => logout.mutate(undefined, { onSettled: () => navigate('/login') })}
       />
       {withdrawOpen && (
         <WithdrawModal
           open
           onOpenChange={setWithdrawOpen}
-          summary={withdrawSummary}
-          onWithdraw={() => navigate('/')}
+          summary={
+            summary
+              ? [
+                  {
+                    label: '여행·일정안',
+                    value: `${summary.tripCount}개 여행 · ${summary.planCount}개 일정안`,
+                    mono: true,
+                  },
+                  { label: '찜', value: `${summary.wishCount}곳`, mono: true },
+                  { label: '취향·행동 데이터', value: '모두 삭제' },
+                  {
+                    label: '구글 캘린더 일정',
+                    value: `올린 일정 ${summary.calendarEventCount}개 삭제`,
+                  },
+                ]
+              : []
+          }
+          passwordless={me ? !me.hasPassword : false}
+          pending={withdraw.isPending}
+          error={withdraw.error instanceof AppError ? withdraw.error.message : undefined}
+          onWithdraw={(password) => withdraw.mutate(password)}
         />
       )}
     </div>

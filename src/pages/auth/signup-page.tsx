@@ -1,9 +1,16 @@
 import { useState, type ReactNode } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router'
-import { CODE_TTL_SECONDS, RESEND_COOLDOWN_SECONDS } from '@/features/auth'
-import { emailVerifyDemo, demoUser, termBodies, terms, type TermItem } from '@/mocks/data/member'
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router'
+import {
+  CODE_TTL_SECONDS,
+  RESEND_COOLDOWN_SECONDS,
+  authApi,
+  remainingAttempts,
+  useSignupStore,
+} from '@/features/auth'
+import { consentApi, termBodies, terms, type TermItem } from '@/features/consent'
+import { AppError, useSessionStore } from '@/shared/api'
 import { cn } from '@/shared/lib/cn'
-import { formatClock, parseClock } from '@/shared/lib/time'
+import { formatClock } from '@/shared/lib/time'
 import { useCountdown } from '@/shared/lib/use-countdown'
 import { SignupAccountStep } from './signup-account-step'
 import {
@@ -23,6 +30,17 @@ export default function SignupPage() {
   const [params, setParams] = useSearchParams()
   const step = Math.min(Math.max(Number(params.get('step')) || 1, 1), 3)
   const goTo = (n: number) => setParams({ step: String(n) })
+  const signup = useSignupStore()
+  const [sent, setSent] = useState({
+    expiresIn: CODE_TTL_SECONDS,
+    resendAfter: RESEND_COOLDOWN_SECONDS,
+  })
+
+  // 단계 사이 값은 메모리에만 있어서, 새로고침했으면 앞 단계부터 다시 한다
+  if (step === 2 && !signup.email) return <Navigate to="/signup?step=1" replace />
+  if (step === 3 && !signup.verificationToken && !signup.google) {
+    return <Navigate to="/signup?step=1" replace />
+  }
 
   const header = (
     <NamedStepHeader
@@ -39,33 +57,84 @@ export default function SignupPage() {
     />
   )
 
-  if (step === 1) return <SignupAccountStep header={header} onNext={() => goTo(2)} />
-  if (step === 2)
-    return <EmailVerifyStep header={header} onNext={() => goTo(3)} onChangeEmail={() => goTo(1)} />
-  return <TermsStep header={header} onPrev={() => goTo(2)} />
+  if (step === 1) {
+    return (
+      <SignupAccountStep
+        header={header}
+        onNext={(res) => {
+          setSent(res)
+          goTo(2)
+        }}
+      />
+    )
+  }
+  if (step === 2) {
+    return (
+      <EmailVerifyStep
+        key={signup.email}
+        header={header}
+        email={signup.email!}
+        sent={sent}
+        onNext={() => goTo(3)}
+        onChangeEmail={() => goTo(1)}
+      />
+    )
+  }
+  return <TermsStep header={header} onPrev={() => goTo(signup.google ? 1 : 2)} />
 }
 
+/** 2단계 이메일 인증 (FUNC-001-06 · AUTH_EMAIL_VERIFY) */
 function EmailVerifyStep({
   header,
+  email,
+  sent: firstSent,
   onNext,
   onChangeEmail,
 }: {
   header: ReactNode
+  email: string
+  sent: { expiresIn: number; resendAfter: number }
   onNext: () => void
   onChangeEmail: () => void
 }) {
-  const [code, setCode] = useState(emailVerifyDemo.digits.join(''))
-  const ttl = useCountdown(parseClock(emailVerifyDemo.remaining))
-  const cooldown = useCountdown(emailVerifyDemo.resendIn)
+  const setSignup = useSignupStore((s) => s.set)
+  const [code, setCode] = useState('')
+  const ttl = useCountdown(firstSent.expiresIn)
+  const cooldown = useCountdown(firstSent.resendAfter)
   const [sent, setSent] = useState(false)
-  const expired = ttl.left === 0
+  const [error, setError] = useState<string>()
+  const [mustResend, setMustResend] = useState(false)
+  const expired = ttl.left === 0 || mustResend
   const complete = code.length === 6 && !expired
 
-  const resend = () => {
-    ttl.restart(CODE_TTL_SECONDS)
-    cooldown.restart(RESEND_COOLDOWN_SECONDS)
-    setCode('')
-    setSent(true)
+  const resend = async () => {
+    try {
+      const res = await authApi.sendEmailCode({ email, purpose: 'SIGNUP' })
+      ttl.restart(res.expiresIn)
+      cooldown.restart(res.resendAfter)
+      setCode('')
+      setSent(true)
+      setError(undefined)
+      setMustResend(false)
+    } catch (e) {
+      setError(e instanceof AppError ? e.message : '잠시 후 다시 시도해주세요.')
+    }
+  }
+  const verify = async () => {
+    try {
+      const res = await authApi.verifyEmailCode({ email, purpose: 'SIGNUP', code })
+      setSignup({ verificationToken: res.verificationToken })
+      onNext()
+    } catch (e) {
+      if (!(e instanceof AppError)) return setError('잠시 후 다시 시도해주세요.')
+      if (e.is('VERIFICATION_CODE_EXPIRED')) setMustResend(true)
+      const left = remainingAttempts(e.description)
+      setError(
+        e.is('VERIFICATION_CODE_MISMATCH') && left !== undefined
+          ? `코드가 맞지 않아요. ${left}번 더 입력할 수 있어요.`
+          : e.message,
+      )
+    }
   }
 
   return (
@@ -77,7 +146,7 @@ function EmailVerifyStep({
         title="메일로 받은 6자리 코드를 입력하세요"
         description={
           <>
-            <strong className="font-semibold text-ink">{demoUser.email}</strong>으로 보냈어요 ·{' '}
+            <strong className="font-semibold text-ink">{email}</strong>으로 보냈어요 ·{' '}
             <button
               type="button"
               onClick={onChangeEmail}
@@ -92,6 +161,7 @@ function EmailVerifyStep({
         <span className="sr-only">인증 코드 6자리</span>
         <input
           autoFocus
+          aria-label="인증 코드 6자리"
           inputMode="numeric"
           autoComplete="one-time-code"
           maxLength={6}
@@ -130,28 +200,39 @@ function EmailVerifyStep({
         <button
           type="button"
           disabled={cooldown.left > 0}
-          onClick={resend}
+          onClick={() => void resend()}
           className="font-semibold text-sky-text hover:underline disabled:text-[#A3AAB0] disabled:no-underline"
         >
           코드 다시 받기
           {cooldown.left > 0 && <span className="font-mono"> ({cooldown.left}초)</span>}
         </button>
       </div>
-      <Button size="xl" className="h-14" disabled={!complete} onClick={onNext}>
+      {error && !expired && (
+        <p role="alert" className="-mt-4 text-center text-[13px] font-semibold text-error">
+          {error}
+        </p>
+      )}
+      <Button size="xl" className="h-14" disabled={!complete} onClick={() => void verify()}>
         확인
       </Button>
       <p className="text-center text-sm leading-normal text-sub">
         메일이 안 왔다면 스팸함을 확인해 주세요. 5회 틀리면 새 코드를 받아야 해요.
       </p>
-      {sent && (
-        <Toast onClose={() => setSent(false)}>{demoUser.email}으로 새 코드를 보냈어요</Toast>
-      )}
+      {sent && <Toast onClose={() => setSent(false)}>{email}으로 새 코드를 보냈어요</Toast>}
     </StepLayout>
   )
 }
 
+/**
+ * 3단계 약관 동의 (FUNC-001-05 · AUTH_SIGNUP, MEMBER_CONSENT_UPDATE)
+ * - 이메일 가입: 가입 요청에 동의를 담는다
+ * - 구글 가입(SIGNED_UP): 계정은 이미 있어 동의만 저장한다
+ */
 function TermsStep({ header, onPrev }: { header: ReactNode; onPrev: () => void }) {
   const navigate = useNavigate()
+  const signup = useSignupStore()
+  const [error, setError] = useState<string>()
+  const [pending, setPending] = useState(false)
   const [agreed, setAgreed] = useState(terms.map((t) => t.id))
   const required = terms.filter((t) => t.required)
   const optional = terms.filter((t) => !t.required)
@@ -161,6 +242,46 @@ function TermsStep({ header, onPrev }: { header: ReactNode; onPrev: () => void }
   const toggle = (id: string) =>
     setAgreed((list) => (list.includes(id) ? list.filter((v) => v !== id) : [...list, id]))
   const [viewing, setViewing] = useState<TermItem>()
+  const agreedTo = (type: TermItem['type']) =>
+    terms.some((t) => t.type === type && agreed.includes(t.id))
+
+  const submit = async () => {
+    setPending(true)
+    setError(undefined)
+    try {
+      if (!signup.google) {
+        const res = await authApi.signup({
+          email: signup.email!,
+          verificationToken: signup.verificationToken!,
+          password: signup.password!,
+          consents: {
+            age14: agreedTo('AGE_14'),
+            terms: agreedTo('TERMS'),
+            privacy: agreedTo('PRIVACY'),
+            behaviorData: agreedTo('BEHAVIOR_DATA'),
+            emailNotification: agreedTo('EMAIL_NOTIFICATION'),
+            location: agreedTo('LOCATION'),
+          },
+        })
+        useSessionStore.getState().signIn(res.accessToken)
+      }
+      if (signup.google) {
+        await consentApi.update({
+          consents: terms.map((t) => ({ type: t.type, agreed: agreedTo(t.type) })),
+        })
+      }
+      // 가입 값(비밀번호 포함)은 온보딩이 열리면 지운다. 여기서 지우면 이 화면이 1단계로 돌려보낸다
+      navigate('/onboarding', { replace: true })
+    } catch (e) {
+      if (e instanceof AppError && e.is('EMAIL_NOT_VERIFIED')) {
+        setError('이메일 인증이 만료됐어요. 다시 인증해 주세요')
+        return onPrev()
+      }
+      setError(e instanceof AppError ? e.message : '잠시 후 다시 시도해주세요.')
+    } finally {
+      setPending(false)
+    }
+  }
 
   return (
     <StepLayout
@@ -182,8 +303,8 @@ function TermsStep({ header, onPrev }: { header: ReactNode; onPrev: () => void }
             </span>
           </span>
           <Button
-            disabled={!requiredOk}
-            onClick={() => navigate('/onboarding')}
+            disabled={!requiredOk || pending}
+            onClick={() => void submit()}
             className="px-[22px]"
           >
             동의하고 가입하기
@@ -252,6 +373,11 @@ function TermsStep({ header, onPrev }: { header: ReactNode; onPrev: () => void }
           </li>
         ))}
       </ul>
+      {error && (
+        <p role="alert" className="text-[13px] font-semibold text-error">
+          {error}
+        </p>
+      )}
       <p className="text-[13px] leading-normal text-sub">
         만 14세 미만은 가입할 수 없어요. 위치 정보는 출발지·주변 장소 추천에만 쓰이고, 추천이 끝나면
         저장하지 않아요.

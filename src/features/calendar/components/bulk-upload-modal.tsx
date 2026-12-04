@@ -3,8 +3,8 @@ import { useState } from 'react'
 import { cn } from '@/shared/lib/cn'
 import { Button, CheckMark, DdayBadge, Modal } from '@/shared/ui'
 
-type BulkTrip = {
-  id: string
+export type BulkTrip = {
+  id: number
   title: string
   planName: string
   events: number
@@ -12,10 +12,16 @@ type BulkTrip = {
   dday: string
   past: boolean
 }
-type Failure = { time: string; name: string; reason: string }
+export type BulkResult = {
+  succeeded: number
+  failed: number
+  trips: { tripId: number; succeeded: number; total: number }[]
+  failures: { tripId: number; itemId: number; label: string; reason: string }[]
+  retryable: boolean
+}
 
 /**
- * 확정된 여행 일괄 업로드 (시안 D-1) → 결과 (D-2) · FUNC-005-02.
+ * 확정된 여행 일괄 업로드 (시안 D-1) → 결과 (D-2) · FUNC-005-02 · CALENDAR_BULK_UPLOAD, CALENDAR_JOB_STATUS
  * 다가오는 여행은 기본으로 체크, 지난 여행은 꺼 둔다. 결과에서는 실패한 것만 다시 올린다.
  */
 export function BulkUploadModal({
@@ -25,40 +31,46 @@ export function BulkUploadModal({
   trips,
   unconfirmedTitle,
   calendars,
-  failures,
+  defaultCalendarId,
+  uploading = false,
+  result,
+  onUpload,
+  onRetry,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   account: string
   trips: BulkTrip[]
   unconfirmedTitle?: string
-  calendars: string[]
-  failures: Record<string, Failure[]>
+  calendars: { id: string; name: string }[]
+  defaultCalendarId?: string
+  uploading?: boolean
+  /** 작업이 끝나면 결과 */
+  result?: BulkResult
+  onUpload: (tripIds: number[], calendarId?: string) => void
+  onRetry: () => void
 }) {
   const [picked, setPicked] = useState(trips.filter((t) => !t.past).map((t) => t.id))
-  const [calendar, setCalendar] = useState(calendars[0])
-  const [done, setDone] = useState(false)
-  const [retried, setRetried] = useState(false)
+  const [calendar, setCalendar] = useState(defaultCalendarId ?? calendars[0]?.id)
+  const done = result !== undefined
 
   const pickedTrips = trips.filter((t) => picked.includes(t.id))
   const events = pickedTrips.reduce((sum, t) => sum + t.events, 0)
-  const failCount = retried
-    ? 0
-    : pickedTrips.reduce((sum, t) => sum + (failures[t.id]?.length ?? 0), 0)
-  const toggle = (id: string) =>
+  const failCount = result?.failed ?? 0
+  const toggle = (id: number) =>
     setPicked((l) => (l.includes(id) ? l.filter((v) => v !== id) : [...l, id]))
 
-  if (done) {
+  if (done && result) {
     return (
       <Modal
         open={open}
         onOpenChange={onOpenChange}
-        title={`일정 ${events - failCount}개를 올렸어요`}
+        title={`일정 ${result.succeeded}개를 올렸어요`}
         className="w-[600px] gap-[18px] rounded-[20px]"
       >
         <div className="flex gap-2">
           <span className="rounded-md bg-done-soft px-2.5 py-[5px] text-[13px] font-semibold text-done">
-            ✓ 성공 {events - failCount}
+            ✓ 성공 {result.succeeded}
           </span>
           {failCount > 0 && (
             <span className="rounded-md bg-[#FBECEA] px-2.5 py-[5px] text-[13px] font-semibold text-error">
@@ -68,7 +80,9 @@ export function BulkUploadModal({
         </div>
         <ul className="flex flex-col border-t border-surface">
           {pickedTrips.map((t) => {
-            const fails = retried ? [] : (failures[t.id] ?? [])
+            const fails = result.failures.filter((f) => f.tripId === t.id)
+            const counts = result.trips.find((r) => r.tripId === t.id)
+            const total = counts?.total ?? t.events
             return (
               <li key={t.id} className="border-b border-surface py-3">
                 <div className="flex items-center justify-between">
@@ -82,16 +96,16 @@ export function BulkUploadModal({
                       fails.length ? 'bg-warn-soft text-warn' : 'bg-done-soft text-done',
                     )}
                   >
-                    ● {t.events - fails.length}/{t.events}
+                    ● {counts?.succeeded ?? total - fails.length}/{total}
                     {fails.length === 0 && ' 동기화됨'}
                   </span>
                 </div>
                 {fails.map((f) => (
                   <p
-                    key={f.name}
+                    key={f.itemId}
                     className="mt-2 rounded-lg bg-[#FBECEA] px-3 py-2 text-[13px] text-error"
                   >
-                    ✕ {f.time} {f.name} — {f.reason}
+                    ✕ {f.label} — {f.reason}
                   </p>
                 ))}
               </li>
@@ -102,8 +116,10 @@ export function BulkUploadModal({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             닫기
           </Button>
-          {failCount > 0 && (
-            <Button onClick={() => setRetried(true)}>실패한 {failCount}개 다시 올리기</Button>
+          {failCount > 0 && result.retryable && (
+            <Button disabled={uploading} onClick={onRetry}>
+              실패한 {failCount}개 다시 올리기
+            </Button>
           )}
         </div>
       </Modal>
@@ -169,12 +185,15 @@ export function BulkUploadModal({
         <span className="text-[13px] font-semibold">올릴 캘린더</span>
         <span className="relative">
           <select
+            aria-label="올릴 캘린더"
             value={calendar}
             onChange={(e) => setCalendar(e.target.value)}
             className="h-11 w-full appearance-none rounded-[10px] border border-line px-3.5 text-[15px] outline-none focus:border-sky"
           >
             {calendars.map((c) => (
-              <option key={c}>{c}</option>
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
             ))}
           </select>
           <ChevronDown
@@ -191,8 +210,11 @@ export function BulkUploadModal({
           <Button variant="secondary" onClick={() => onOpenChange(false)}>
             나중에
           </Button>
-          <Button disabled={picked.length === 0} onClick={() => setDone(true)}>
-            {picked.length}개 여행 올리기
+          <Button
+            disabled={picked.length === 0 || uploading}
+            onClick={() => onUpload(picked, calendar)}
+          >
+            {uploading ? '올리는 중' : `${picked.length}개 여행 올리기`}
           </Button>
         </div>
       </div>

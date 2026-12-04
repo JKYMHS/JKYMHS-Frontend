@@ -1,69 +1,119 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, ChevronLeft } from 'lucide-react'
-import { Fragment, useState } from 'react'
-import { Link } from 'react-router'
-import type { CalendarItem } from '@/features/trip'
-import { calendarLink } from '@/mocks/data/calendar'
+import { Fragment, useEffect, useState } from 'react'
+import { Link, useParams } from 'react-router'
 import {
-  calendarAccount,
-  calendarItems,
-  calendarMealSlot,
-  demoCourse,
-  mealOptions,
-} from '@/mocks/data/course'
+  calendarApi,
+  calendarKeys,
+  useCalendarJob,
+  useCalendarPreview,
+  useCalendars,
+  useCalendarStatus,
+  type CalendarPreviewResponse,
+} from '@/features/calendar'
+import { courseDay, tripKeys, type CalendarState } from '@/features/trip'
+import { AppError } from '@/shared/api'
 import { dayColor } from '@/shared/config/day-colors'
 import { cn } from '@/shared/lib/cn'
-import { durationLabel, fromMinutes, toHours, toMinutes } from '@/shared/lib/time'
-import { Button, LeftPanel, Modal, MoreMenu, PanelTray, Toast } from '@/shared/ui'
+import { durationLabel, toHours, toMinutes } from '@/shared/lib/time'
+import { Button, LeftPanel, MoreMenu, PanelTray, Toast } from '@/shared/ui'
 
-const STATE_LABEL: Record<CalendarItem['state'], [string, string, string]> = {
+const STATE_LABEL: Record<CalendarState, [string, string, string]> = {
   new: ['새 항목', '●', 'text-sky-text'],
   changed: ['변경 있음', '●', 'text-warn'],
   synced: ['동기화됨', '✓', 'text-done'],
+  failed: ['동기화 실패', '!', 'text-error'],
 }
 const FIRST_HOUR = 9
 const HOUR_PX = 48
 const HOURS = Array.from({ length: 13 }, (_, i) => FIRST_HOUR + i)
 
-/** 캘린더 일괄 업로드 (디자인 12) · FUNC-005-03, 04. 동기화된 항목은 기본으로 빼 둔다 */
-export default function CalendarUploadPage() {
-  const [items, setItems] = useState(calendarItems)
-  const [picked, setPicked] = useState(
-    calendarItems.filter((i) => i.state !== 'synced').map((i) => i.id),
+type Item = {
+  id: number
+  day: number
+  start: string
+  end: string
+  duration: string
+  name: string
+  state: CalendarState
+}
+
+function itemsOf(preview: CalendarPreviewResponse): Item[] {
+  return preview.days.flatMap((d) =>
+    d.items.map((i) => {
+      const start = i.startTime ?? '09:00'
+      const end = i.endTime ?? start
+      return {
+        id: i.itemId,
+        day: d.dayNumber,
+        start,
+        end,
+        duration: durationLabel(i.durationMinutes ?? toMinutes(end) - toMinutes(start)),
+        name: i.name,
+        state: i.state,
+      }
+    }),
   )
-  const [calendarName, setCalendarName] = useState(calendarAccount.calendarName)
-  const [mealOpen, setMealOpen] = useState(false)
-  const [mealPicked, setMealPicked] = useState(false)
-  const [uploaded, setUploaded] = useState<number>()
+}
 
-  // 식사 슬롯에 음식점을 고르면 그 시간의 새 항목이 된다 (PRD 003-10)
-  const pickMeal = (name: string) => {
-    const start = toMinutes(calendarMealSlot.start)
-    const meal: CalendarItem = {
-      id: 'meal',
-      day: calendarMealSlot.day,
-      start: calendarMealSlot.start,
-      end: fromMinutes(start + 60),
-      duration: durationLabel(60),
-      name,
-      state: 'new',
-    }
-    setItems((list) => {
-      const i = list.findIndex((it) => it.id === calendarMealSlot.before)
-      return [...list.slice(0, i), meal, ...list.slice(i)]
-    })
-    setPicked((list) => [...list, meal.id])
-    setMealPicked(true)
-    setMealOpen(false)
-  }
-
-  const upload = () => {
-    setUploaded(picked.length)
-    setItems((list) =>
-      list.map((i) => (picked.includes(i.id) ? { ...i, state: 'synced' as const } : i)),
+/** 캘린더에 올리기 (디자인 12) · FUNC-005-03, 04 · CALENDAR_PREVIEW, CALENDAR_UPLOAD. 동기화된 항목은 기본으로 빼 둔다 */
+export default function CalendarUploadPage() {
+  const tripId = Number(useParams().tripId)
+  const preview = useCalendarPreview(tripId)
+  if (preview.isError) {
+    return (
+      <p role="alert" className="p-10 text-sm text-sub">
+        {preview.error.message}{' '}
+        <Link to={`/trips/${tripId}`} className="font-semibold text-sky-text">
+          여행으로
+        </Link>
+      </p>
     )
-    setPicked([])
   }
-  const toggle = (id: string) =>
+  if (!preview.data) return <p className="p-10 text-sm text-sub">불러오는 중이에요</p>
+  return <CalendarUpload tripId={tripId} preview={preview.data} />
+}
+
+function CalendarUpload({ tripId, preview }: { tripId: number; preview: CalendarPreviewResponse }) {
+  const client = useQueryClient()
+  const status = useCalendarStatus().data
+  const calendars = (useCalendars(status?.linked === true).data?.calendars ?? []).filter(
+    (c) => c.writable,
+  )
+  const items = itemsOf(preview)
+  const days = preview.days.map((d) => courseDay(d.dayNumber, d.date))
+  const [picked, setPicked] = useState(() =>
+    items.filter((i) => i.state !== 'synced').map((i) => i.id),
+  )
+  const [calendarId, setCalendarId] = useState(preview.calendarId ?? undefined)
+  const selectedCalendar =
+    calendars.find((c) => c.id === calendarId) ?? calendars.find((c) => c.primary) ?? calendars[0]
+  const [jobId, setJobId] = useState<number>()
+  const job = useCalendarJob(jobId).data
+  const [error, setError] = useState<string>()
+  const finished =
+    job && (job.status === 'DONE' || job.status === 'PARTIAL_FAILED' || job.status === 'FAILED')
+
+  // 작업이 끝나면 미리보기·여행 동기화 상태를 다시 받는다
+  useEffect(() => {
+    if (!finished) return
+    void client.invalidateQueries({ queryKey: calendarKeys.preview(tripId) })
+    void client.invalidateQueries({ queryKey: tripKeys.all })
+  }, [finished, client, tripId])
+
+  const upload = async () => {
+    try {
+      const res = await calendarApi.upload(tripId, {
+        calendarId: selectedCalendar?.id,
+        itemIds: picked,
+      })
+      setJobId(res.jobId)
+      setPicked([])
+    } catch (e) {
+      setError(e instanceof AppError ? e.message : '잠시 후 다시 시도해주세요.')
+    }
+  }
+  const toggle = (id: number) =>
     setPicked((list) => (list.includes(id) ? list.filter((v) => v !== id) : [...list, id]))
   const toggleDay = (day: number) => {
     const ids = items.filter((i) => i.day === day).map((i) => i.id)
@@ -72,7 +122,7 @@ export default function CalendarUploadPage() {
       allOn ? list.filter((id) => !ids.includes(id)) : [...new Set([...list, ...ids])],
     )
   }
-  const count = (state: CalendarItem['state']) =>
+  const count = (state: CalendarState) =>
     items.filter((i) => i.state === state && picked.includes(i.id)).length
 
   return (
@@ -81,39 +131,46 @@ export default function CalendarUploadPage() {
         <div className="flex flex-col gap-3.5 px-6 pt-6">
           <div className="flex flex-col gap-1">
             <Link
-              to="/trips/t-palace"
+              to={`/trips/${tripId}`}
               className="flex items-center text-[13px] text-sub hover:text-ink"
             >
               <ChevronLeft size={13} />
-              고궁과 정동 야행 · 기본 코스{' '}
-              <span className="ml-1 font-semibold text-sky-text">(확정)</span>
+              {preview.planName} <span className="ml-1 font-semibold text-sky-text">(확정)</span>
             </Link>
             <h1 className="text-[22px] font-bold tracking-[-0.01em]">구글 캘린더에 올리기</h1>
           </div>
           <div className="flex items-center gap-3 rounded-xl px-3.5 py-3 shadow-[inset_0_0_0_1px_var(--color-line)]">
             <span className="size-8 rounded-lg border border-line bg-field" />
             <span className="flex flex-1 flex-col gap-0.5">
-              <span className="text-sm font-semibold">{calendarAccount.email}</span>
-              <span className="text-xs font-semibold text-done">● 연동됨</span>
+              <span className="text-sm font-semibold">{status?.googleEmail ?? '구글 캘린더'}</span>
+              {status?.linked ? (
+                <span className="text-xs font-semibold text-done">● 연동됨</span>
+              ) : (
+                <Link to="/my/calendar" className="text-xs font-semibold text-warn">
+                  연동이 필요해요 · 마이페이지에서 연동하기
+                </Link>
+              )}
             </span>
-            <MoreMenu
-              label="올릴 캘린더"
-              className="w-[180px]"
-              trigger={
-                <Button variant="secondary" size="xs" className="gap-1.5 px-3">
-                  캘린더: {calendarName}
-                  <ChevronDown size={13} />
-                </Button>
-              }
-              items={calendarLink.calendars.map((c) => ({
-                label: c === calendarName ? `✓ ${c}` : c,
-                onSelect: () => setCalendarName(c),
-              }))}
-            />
+            {selectedCalendar && (
+              <MoreMenu
+                label="올릴 캘린더"
+                className="w-[180px]"
+                trigger={
+                  <Button variant="secondary" size="xs" className="gap-1.5 px-3">
+                    캘린더: {selectedCalendar.name}
+                    <ChevronDown size={13} />
+                  </Button>
+                }
+                items={calendars.map((c) => ({
+                  label: c.id === selectedCalendar.id ? `✓ ${c.name}` : c.name,
+                  onSelect: () => setCalendarId(c.id),
+                }))}
+              />
+            )}
           </div>
         </div>
         <div className="flex-1 overflow-y-auto px-6 pt-1 pb-[100px]">
-          {demoCourse.days.map((d) => {
+          {days.map((d) => {
             const color = dayColor(d.day)
             const dayItems = items.filter((i) => i.day === d.day)
             return (
@@ -138,28 +195,6 @@ export default function CalendarUploadPage() {
                   const h = Math.max(64, (toHours(item.end) - toHours(item.start)) * 52)
                   return (
                     <Fragment key={item.id}>
-                      {!mealPicked &&
-                        calendarMealSlot.day === d.day &&
-                        calendarMealSlot.before === item.id && (
-                          <div className="grid grid-cols-[52px_24px_minmax(0,1fr)] gap-3">
-                            <span className="pt-2.5 font-mono text-xs font-medium text-[#A3AAB0]">
-                              {calendarMealSlot.start}
-                            </span>
-                            <span className="flex justify-center">
-                              <span className="w-0.5 bg-line" />
-                            </span>
-                            <div className="my-1 flex justify-between rounded-[10px] border-[1.5px] border-dashed border-line-strong px-3.5 py-[9px] text-[13px] text-muted">
-                              <span>{calendarMealSlot.label}</span>
-                              <button
-                                type="button"
-                                onClick={() => setMealOpen(true)}
-                                className="font-semibold text-sky-text hover:underline"
-                              >
-                                고르기
-                              </button>
-                            </div>
-                          </div>
-                        )}
                       <div
                         className="grid grid-cols-[52px_24px_minmax(0,1fr)] gap-3"
                         style={{ minHeight: h }}
@@ -214,10 +249,20 @@ export default function CalendarUploadPage() {
         <PanelTray className="gap-2.5 pl-[18px]">
           <span className="flex-1 text-[13px] text-sub">
             새 항목 <span className="font-mono font-semibold text-ink">{count('new')}</span> · 변경{' '}
-            <span className="font-mono font-semibold text-ink">{count('changed')}</span> · 식사
-            시간은 장소를 골라야 올라가요
+            <span className="font-mono font-semibold text-ink">{count('changed')}</span>
+            {job && !finished && (
+              <>
+                {' '}
+                · 올리는 중 {job.succeeded}/{job.total}
+              </>
+            )}
           </span>
-          <Button size="sm" className="px-[18px]" disabled={picked.length === 0} onClick={upload}>
+          <Button
+            size="sm"
+            className="px-[18px]"
+            disabled={picked.length === 0 || !status?.linked || (jobId !== undefined && !finished)}
+            onClick={() => void upload()}
+          >
             <span className="font-mono">{picked.length}</span>개 올리기
           </Button>
         </PanelTray>
@@ -231,9 +276,12 @@ export default function CalendarUploadPage() {
           <span className="text-xs text-sub">올라갈 모습</span>
         </div>
         <div className="flex flex-1 flex-col overflow-hidden rounded-[14px] bg-white px-4 pt-4 shadow-[inset_0_0_0_1px_var(--color-line)]">
-          <div className="grid grid-cols-[48px_1fr_1fr] gap-4 border-b border-surface pb-2.5 text-[13px] font-bold">
+          <div
+            className="grid gap-4 border-b border-surface pb-2.5 text-[13px] font-bold"
+            style={{ gridTemplateColumns: `48px repeat(${days.length}, 1fr)` }}
+          >
             <span />
-            {demoCourse.days.map((d) => (
+            {days.map((d) => (
               <span key={d.day}>
                 {d.date} {d.weekday}
               </span>
@@ -254,67 +302,40 @@ export default function CalendarUploadPage() {
               .map((i) => (
                 <div
                   key={i.id}
-                  className="absolute w-[calc(50%-44px)] overflow-hidden rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold"
+                  className="absolute overflow-hidden rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold"
                   style={{
-                    left: i.day === 1 ? 64 : 'calc(50% + 36px)',
+                    left: `calc(64px + (100% - 64px) * ${(i.day - 1) / days.length})`,
+                    width: `calc((100% - 64px) / ${days.length} - 12px)`,
                     top: (toHours(i.start) - FIRST_HOUR) * HOUR_PX,
                     height: (toHours(i.end) - toHours(i.start)) * HOUR_PX - 4,
                     boxShadow: `inset 3px 0 0 ${dayColor(i.day)}, inset 0 0 0 1px var(--color-line)`,
                   }}
                 >
-                  {i.shortName ?? i.name}
+                  {i.name}
                 </div>
               ))}
           </div>
         </div>
       </section>
 
-      <Modal
-        open={mealOpen}
-        onOpenChange={setMealOpen}
-        closeButton
-        title="점심 먹을 곳 고르기"
-        description={
-          <span className="text-sm">
-            <span className="font-mono">{calendarMealSlot.start}</span>부터 60분 · 고르면 캘린더에
-            함께 올라가요
-          </span>
-        }
-        className="w-[480px] gap-4 rounded-[20px]"
-      >
-        <ul className="flex flex-col">
-          {mealOptions.map((m) => (
-            <li key={m.name}>
-              <button
-                type="button"
-                onClick={() => pickMeal(m.name)}
-                className="flex w-full items-center justify-between rounded-[10px] px-3 py-3 text-left hover:bg-[#F5F8FA]"
-              >
-                <span className="flex flex-col gap-0.5">
-                  <span className="text-[15px] font-semibold">{m.name}</span>
-                  <span className="text-xs text-sub">{m.meta}</span>
-                </span>
-                <span className="text-[13px] font-semibold text-sky-text">고르기</span>
-              </button>
-            </li>
-          ))}
-        </ul>
-      </Modal>
-      {uploaded !== undefined && (
+      {finished && job && (
         <Toast
-          onClose={() => setUploaded(undefined)}
+          onClose={() => setJobId(undefined)}
           action={
             <Link
-              to="/trips/t-palace"
+              to={`/trips/${tripId}`}
               className="rounded-full bg-sky px-3.5 py-1.5 font-semibold text-white"
             >
               여행으로 돌아가기
             </Link>
           }
         >
-          &quot;{calendarName}&quot; 캘린더에 일정 {uploaded}개를 올렸어요
+          {job.failed > 0
+            ? `${job.succeeded}개를 올렸고 ${job.failed}개는 실패했어요`
+            : `"${selectedCalendar?.name ?? '구글'}" 캘린더에 일정 ${job.succeeded}개를 올렸어요`}
         </Toast>
       )}
+      {error && <Toast onClose={() => setError(undefined)}>{error}</Toast>}
     </div>
   )
 }

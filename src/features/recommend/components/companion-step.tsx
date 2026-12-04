@@ -1,18 +1,29 @@
-import { OptionCard, RadioMark, Toggle } from '@/shared/ui'
+import { Chip, OptionCard, RadioMark, Toggle } from '@/shared/ui'
+import type { ChildAgeGroup } from '../api/types'
 import type { CompanionOption } from '../model/types'
 
-/** 07-4 동행 + 실내 위주로 짜기 */
+const AGES: { value: ChildAgeGroup; label: string }[] = [
+  { value: 'INFANT', label: '영유아' },
+  { value: 'ELEMENTARY', label: '초등학생' },
+  { value: 'TEEN', label: '중고등학생' },
+]
+
+/** 07-4 동행 + 아이 나이(아이 동반) + 실내 위주로 짜기 */
 export function CompanionStep({
   options,
   companionId,
+  childAgeGroup,
   indoor,
   onCompanionChange,
+  onChildAgeChange,
   onIndoorChange,
 }: {
   options: CompanionOption[]
-  companionId: string
+  companionId?: string
+  childAgeGroup?: ChildAgeGroup
   indoor: boolean
   onCompanionChange: (id: string) => void
+  onChildAgeChange: (age: ChildAgeGroup) => void
   onIndoorChange: (indoor: boolean) => void
 }) {
   return (
@@ -35,6 +46,23 @@ export function CompanionStep({
           </OptionCard>
         ))}
       </div>
+      {companionId === 'kids' && (
+        <div role="radiogroup" aria-label="아이 나이" className="flex items-center gap-2 pt-1">
+          <span className="text-sm font-semibold">아이 나이</span>
+          {AGES.map((a) => (
+            <Chip
+              key={a.value}
+              role="radio"
+              aria-checked={childAgeGroup === a.value}
+              selected={childAgeGroup === a.value}
+              onClick={() => onChildAgeChange(a.value)}
+              className="px-3.5 py-2 text-sm"
+            >
+              {a.label}
+            </Chip>
+          ))}
+        </div>
+      )}
       <label className="mt-4 grid cursor-pointer grid-cols-[minmax(0,1fr)_auto] items-center gap-4 rounded-xl bg-[#F8FAFB] px-[18px] py-4 shadow-[inset_0_0_0_1px_var(--color-line)]">
         <span className="flex flex-col gap-[3px]">
           <span className="text-[15px] font-semibold">실내 위주로 짜기</span>

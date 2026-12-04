@@ -3,6 +3,8 @@ import { cn } from '@/shared/lib/cn'
 import { Button, Checkbox, Modal } from '@/shared/ui'
 import { PasswordField } from './password-field'
 
+import { startGoogleAuth } from '../model/google-oauth'
+
 type Row = { label: string; value: string; mono?: boolean }
 
 const STEPS = ['안내', '본인 확인', '최종 확인']
@@ -13,11 +15,19 @@ export function WithdrawModal({
   onOpenChange,
   summary,
   onWithdraw,
+  passwordless = false,
+  error,
+  pending = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   summary: Row[]
-  onWithdraw: () => void
+  /** 본인 확인한 비밀번호로 탈퇴 (MEMBER_WITHDRAW) */
+  onWithdraw: (password: string) => void
+  /** 구글로만 가입한 계정: 비밀번호 대신 구글로 본인 확인 */
+  passwordless?: boolean
+  error?: string
+  pending?: boolean
 }) {
   const [step, setStep] = useState(1)
   const [agreed, setAgreed] = useState(false)
@@ -79,13 +89,26 @@ export function WithdrawModal({
           </label>
         </>
       )}
-      {step === 2 && (
-        <PasswordField
-          label="비밀번호"
-          value={password}
-          onChange={setPassword}
-          autoComplete="current-password"
-        />
+      {step === 2 &&
+        (passwordless ? (
+          <div className="flex flex-col gap-2 text-sm text-sub">
+            구글로만 가입한 계정이에요. 구글 계정으로 본인 확인을 하면 바로 탈퇴돼요.
+            <Button variant="secondary" onClick={() => startGoogleAuth('withdraw')}>
+              구글로 본인 확인하고 탈퇴
+            </Button>
+          </div>
+        ) : (
+          <PasswordField
+            label="비밀번호"
+            value={password}
+            onChange={setPassword}
+            autoComplete="current-password"
+          />
+        ))}
+      {error && (
+        <p role="alert" className="text-[13px] font-semibold text-error">
+          {error}
+        </p>
       )}
       <div className="flex justify-end gap-2">
         <Button
@@ -97,13 +120,13 @@ export function WithdrawModal({
         {step < 3 ? (
           <Button
             variant="danger"
-            disabled={step === 1 ? !agreed : !password}
+            disabled={step === 1 ? !agreed : passwordless || !password}
             onClick={() => setStep(step + 1)}
           >
             다음: {STEPS[step]}
           </Button>
         ) : (
-          <Button variant="danger" onClick={onWithdraw}>
+          <Button variant="danger" disabled={pending} onClick={() => onWithdraw(password)}>
             탈퇴하기
           </Button>
         )}

@@ -1,7 +1,7 @@
 import { Lock } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { LoginRequiredModal, usePreviewSession, type LoginGateReason } from '@/features/auth'
+import { LoginRequiredModal, useSession, type LoginGateReason } from '@/features/auth'
 import { cn } from '@/shared/lib/cn'
 import { Button, Logo } from '@/shared/ui'
 import { HeaderSearch } from './header-search'
@@ -17,7 +17,7 @@ const MENU: MenuItem[] = [
 /** 글로벌 헤더: 로고 · 검색창 · 메뉴 · 프로필 (PRD 6.1, 디자인 04, 14-1) */
 export function GlobalHeader() {
   const { pathname } = useLocation()
-  const { isLoggedIn } = usePreviewSession()
+  const { isLoggedIn } = useSession()
   const onExplore = pathname.startsWith('/explore') || pathname.startsWith('/places')
   const [gate, setGate] = useState<LoginGateReason>()
 

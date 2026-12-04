@@ -11,7 +11,7 @@ export function CompareTray({
   className,
 }: {
   items: ContentItem[]
-  onRemove: (id: string) => void
+  onRemove: (id: number) => void
   actionLabel: string
   onAction: () => void
   className?: string

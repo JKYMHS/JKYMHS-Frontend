@@ -1,6 +1,6 @@
 import type { CursorPage, HourMinute, IsoDate } from '@/shared/api'
 
-/** 백엔드 content·region·category·wish DTO (develop 2a723ef) */
+/** 백엔드 content·region·category·wish DTO (develop 868b41b) */
 export type CategoryTab = 'festival' | 'place'
 export type ContentKind = 'attraction' | 'festival' | 'restaurant' | 'lodging'
 export type IoCode = 'INDOOR' | 'OUTDOOR' | 'MIXED'

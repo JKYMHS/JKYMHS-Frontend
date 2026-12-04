@@ -5,4 +5,22 @@ export { ContentCard, ContentCardGrid } from './components/content-card'
 export { CompareTray } from './components/compare-tray'
 export { ContentMap } from './components/content-map'
 export { LikeButton } from './components/like-button'
-export { pickByIds, likedIdsOf } from './model/pick'
+export { pickByIds } from './model/pick'
+export { compareSummary, type SummaryPart } from './model/compare-summary'
+export { toContentItem, IO_LABEL, STATUS_LABEL, regionLabel } from './model/mappers'
+export {
+  contentKeys,
+  wishKeys,
+  useContentList,
+  useWishList,
+  useCompareItems,
+  useLikeToggle,
+  useRegions,
+  useRegionOptions,
+  useAutocomplete,
+  type AutocompleteGroup,
+  type AutocompleteItem,
+} from './api/queries'
+export { useRecentSearchStore } from './model/recent-search-store'
+export { contentApi, wishApi } from './api/requests'
+export type * from './api/types'

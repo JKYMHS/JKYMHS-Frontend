@@ -2,6 +2,8 @@ import { Plus } from 'lucide-react'
 import { useState } from 'react'
 import { durationLabel } from '@/shared/lib/time'
 import { Button, Modal, SearchMark, Tabs } from '@/shared/ui'
+import type { LatLng } from '@/shared/map'
+import { useAddPlaceCandidates } from '../api/use-add-place-candidates'
 import type { AddPlaceCandidate, AddPlaceSource } from '../model/types'
 
 const SOURCES: { value: AddPlaceSource; label: string }[] = [
@@ -15,7 +17,7 @@ export function AddPlaceModal({
   open,
   onOpenChange,
   dayLabel,
-  candidates,
+  near,
   addedIds,
   onAdd,
 }: {
@@ -23,20 +25,16 @@ export function AddPlaceModal({
   onOpenChange: (open: boolean) => void
   /** "1일차" */
   dayLabel: string
-  candidates: Record<AddPlaceSource, AddPlaceCandidate[]>
-  /** 이미 일정에 있는 후보 */
-  addedIds: string[]
+  /** 식사·숙소 추천 기준 (그날 마지막 장소) */
+  near?: LatLng
+  /** 이미 일정에 있는 콘텐츠 */
+  addedIds: number[]
   onAdd: (candidate: AddPlaceCandidate) => void
 }) {
   const [source, setSource] = useState<AddPlaceSource>('liked')
   const [query, setQuery] = useState('')
   const q = query.trim()
-  const list =
-    source === 'search'
-      ? q
-        ? candidates.search.filter((c) => c.name.includes(q) || c.meta.includes(q))
-        : []
-      : candidates[source]
+  const list = useAddPlaceCandidates(source, query, near)
 
   return (
     <Modal
@@ -100,7 +98,11 @@ export function AddPlaceModal({
         })}
         {list.length === 0 && (
           <li className="py-14 text-center text-sm text-sub">
-            {source === 'search' && !q ? '이름이나 지역으로 찾아보세요' : '찾는 장소가 없어요'}
+            {source === 'search' && !q
+              ? '이름이나 지역으로 찾아보세요'
+              : source === 'nearby' && !near
+                ? '이 날 장소를 먼저 담으면 근처 식당·숙소를 찾아 드려요'
+                : '찾는 장소가 없어요'}
           </li>
         )}
       </ul>

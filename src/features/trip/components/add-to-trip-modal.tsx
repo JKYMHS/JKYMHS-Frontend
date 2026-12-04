@@ -3,16 +3,18 @@ import { useState } from 'react'
 import { cn } from '@/shared/lib/cn'
 import { Button, Modal, RadioMark, Segmented, WarningText } from '@/shared/ui'
 
-type TargetTrip = {
-  id: string
+export type TargetTrip = {
+  id: number
   title: string
   period: string
   planCount: number
   /** 장소(축제) 기간과 여행 날짜가 겹치는지 */
   overlaps: boolean
-  plans: { id: string; name: string; confirmed: boolean }[]
-  days: string[]
+  plans: { id: number; name: string; confirmed: boolean }[]
+  days: { dayNumber: number; label: string }[]
 }
+
+export type AddTarget = { tripId: number; planId: number; dayNumber: number; title: string }
 
 /** 기존 여행에 장소 추가: 여행 → 일정안(기본 확정안) → 일차 (시안 E-2) · FUNC-004-06 */
 export function AddToTripModal({
@@ -23,6 +25,9 @@ export function AddToTripModal({
   trips,
   onNewTrip,
   onAdd,
+  error,
+  pending = false,
+  addLabel = '담기',
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -30,17 +35,24 @@ export function AddToTripModal({
   placePeriod: string
   trips: TargetTrip[]
   onNewTrip: () => void
-  onAdd: (tripTitle: string) => void
+  onAdd: (target: AddTarget) => void
+  /** 서버 안내 (같은 날 중복 등) */
+  error?: string
+  pending?: boolean
+  /** 같은 날 중복이면 "그래도 담기" */
+  addLabel?: string
 }) {
   const [tripId, setTripId] = useState(trips.find((t) => t.overlaps)?.id ?? trips[0]?.id)
   const trip = trips.find((t) => t.id === tripId)
-  const [planId, setPlanId] = useState(trip?.plans.find((p) => p.confirmed)?.id)
-  const [day, setDay] = useState(trip?.days[0])
+  const [planId, setPlanId] = useState(
+    trip?.plans.find((p) => p.confirmed)?.id ?? trip?.plans[0]?.id,
+  )
+  const [day, setDay] = useState(trip?.days[0]?.dayNumber)
 
   const pickTrip = (t: TargetTrip) => {
     setTripId(t.id)
     setPlanId(t.plans.find((p) => p.confirmed)?.id ?? t.plans[0]?.id)
-    setDay(t.days[0])
+    setDay(t.days[0]?.dayNumber)
   }
 
   return (
@@ -97,7 +109,7 @@ export function AddToTripModal({
                     <select
                       aria-label="일정안"
                       value={planId}
-                      onChange={(e) => setPlanId(e.target.value)}
+                      onChange={(e) => setPlanId(Number(e.target.value))}
                       className="h-10 w-full appearance-none rounded-[10px] border border-line bg-white px-3 text-sm outline-none focus:border-sky"
                     >
                       {t.plans.map((p) => (
@@ -115,10 +127,10 @@ export function AddToTripModal({
                   <span className="font-semibold text-sub">일차</span>
                   <Segmented
                     label="일차"
-                    value={day ?? t.days[0]}
-                    onChange={setDay}
+                    value={String(day ?? t.days[0]?.dayNumber)}
+                    onChange={(v) => setDay(Number(v))}
                     className="w-max rounded-[10px] bg-white"
-                    items={t.days.map((d) => ({ value: d, label: d }))}
+                    items={t.days.map((d) => ({ value: String(d.dayNumber), label: d.label }))}
                   />
                 </div>
               )}
@@ -136,6 +148,11 @@ export function AddToTripModal({
       <p className="-mt-1.5 text-xs text-muted">
         고른 일차의 마지막 순서에 추가돼요. 순서는 일정 편집에서 바꿀 수 있어요.
       </p>
+      {error && (
+        <p role="alert">
+          <WarningText>{error}</WarningText>
+        </p>
+      )}
       <div className="flex justify-end gap-2">
         <Button
           variant="secondary"
@@ -148,10 +165,15 @@ export function AddToTripModal({
         <Button
           size="lg"
           className="h-[46px] px-[22px]"
-          disabled={!trip}
-          onClick={() => trip && onAdd(trip.title)}
+          disabled={!trip || !planId || !day || pending}
+          onClick={() =>
+            trip &&
+            planId &&
+            day &&
+            onAdd({ tripId: trip.id, planId, dayNumber: day, title: trip.title })
+          }
         >
-          담기
+          {addLabel}
         </Button>
       </div>
     </Modal>

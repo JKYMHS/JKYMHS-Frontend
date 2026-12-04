@@ -64,4 +64,21 @@ describe('API 클라이언트 (TRD 4.2, 5.3)', () => {
     expect(await reissue()).toBe('mock-access-token')
     expect(useSessionStore.getState().status).toBe('authed')
   })
+
+  it('비밀번호 틀림처럼 만료가 아닌 401은 다시 보내지 않는다', async () => {
+    let sent = 0
+    server.use(
+      mswHttp.patch('/api/members/me/password', () => {
+        sent += 1
+        return HttpResponse.json(
+          { code: 'INVALID_CURRENT_PASSWORD', message: '틀림', status: 401 },
+          { status: 401 },
+        )
+      }),
+    )
+    await expect(api.patch('/api/members/me/password', {})).rejects.toMatchObject({
+      code: 'INVALID_CURRENT_PASSWORD',
+    })
+    expect(sent).toBe(1)
+  })
 })

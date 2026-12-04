@@ -6,7 +6,8 @@ import { getAccessToken, useSessionStore } from './session'
  * API 클라이언트 (TRD 5.1, 4.2).
  * - 같은 출처의 /api로 보낸다. 개발 중에는 Vite 프록시가, 목업 모드에서는 MSW가 받는다
  * - 쿠키(리프레시 토큰)를 보내려고 withCredentials
- * - 401이면 재발급을 한 번만 돌리고, 기다리던 요청을 새 토큰으로 다시 보낸다
+ * - 토큰 만료(401 UNAUTHORIZED)면 재발급을 한 번만 돌리고, 기다리던 요청을 새 토큰으로 다시 보낸다.
+ *   비밀번호 틀림·캘린더 만료도 401이지만 code가 달라 다시 보내지 않는다
  * - 실패는 모두 AppError로 바꿔 던진다
  */
 export const http = axios.create({
@@ -38,7 +39,11 @@ let reissuing: Promise<string | undefined> | undefined
 /** 리프레시 쿠키로 액세스 토큰을 다시 받는다. 동시에 불러도 요청은 하나 */
 export function reissue(): Promise<string | undefined> {
   reissuing ??= axios
-    .post<{ accessToken: string }>('/api/auth/reissue', undefined, { withCredentials: true })
+    .post<{ accessToken: string }>('/api/auth/reissue', undefined, {
+      withCredentials: true,
+      // 앱을 그리기 전에 기다리는 요청이라 서버가 멈춰 있어도 화면은 떠야 한다
+      timeout: 10_000,
+    })
     .then((res) => {
       useSessionStore.getState().signIn(res.data.accessToken)
       return res.data.accessToken
@@ -60,7 +65,9 @@ http.interceptors.response.use(
     const status = error.response?.status
     const url = config?.url ?? ''
     const skip = NO_REISSUE.some((path) => url.startsWith(path))
-    if (status === 401 && config && !config._retried && !skip) {
+    const code = error.response?.data?.code
+    const expired = status === 401 && (code === undefined || code === 'UNAUTHORIZED')
+    if (expired && config && !config._retried && !skip) {
       config._retried = true
       const token = await reissue()
       if (token) {

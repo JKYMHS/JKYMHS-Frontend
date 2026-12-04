@@ -1,3 +1,5 @@
+import type { ChildAgeGroup, Companion, Origin } from '../api/types'
+
 export type RegionOption = { id: string; name: string; festivals: number; attractions: string }
 
 export type CalendarDay = {
@@ -15,7 +17,8 @@ export type DepartureOption = { id: string; name: string; address: string }
 export type CompanionOption = { id: string; name: string; description: string }
 
 export type MustVisitPlace = {
-  id: string
+  /** 콘텐츠 id */
+  id: number
   name: string
   meta: string
   period: string
@@ -23,17 +26,18 @@ export type MustVisitPlace = {
   warning?: string
 }
 
-/** 추천 요청 5단계에서 고른 값 (TRD 8장 useRecommendDraftStore 자리) */
+/** 추천 요청 5단계에서 고른 값 (TRD 8장 useRecommendDraftStore) */
 export type RecommendDraft = {
-  regionId: string
-  districts: string[]
+  regionId?: number
+  districtIds: number[]
   start?: string
   end?: string
   startTime: string
-  departureId: string
-  companionId: string
+  origin?: Origin & { current?: boolean }
+  companion?: Companion
+  childAgeGroup?: ChildAgeGroup
   indoor: boolean
-  mustVisitIds: string[]
+  mustVisitIds: number[]
   /** true면 페이스 상한을 무시하고 꼭 포함할 장소를 모두 넣는다 (PRD 003-01 [이대로 짜기]) */
   allowOverPace: boolean
 }

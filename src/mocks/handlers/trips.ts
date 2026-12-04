@@ -100,8 +100,10 @@ export const tripHandlers = [
     const denied = requireAuth(request)
     if (denied) return denied
     const p = new URL(request.url).searchParams
-    const start = p.get('startDate')
-    const end = p.get('endDate')
+    // 장소를 담을 때는 축제 기간과, 추천 결과를 저장할 때는 추천 기간과 겹치는지 본다
+    const content = p.get('contentId') ? seedOf(Number(p.get('contentId'))) : undefined
+    const start = p.get('startDate') ?? content?.start ?? null
+    const end = p.get('endDate') ?? content?.end ?? null
     const items = db.trips
       .filter((t) => t.endDate >= MOCK_TODAY)
       .map((t) => {
@@ -109,7 +111,7 @@ export const tripHandlers = [
           dayNumber: d + 1,
           date: new Date(Date.parse(t.startDate) + d * 86400000).toISOString().slice(0, 10),
         }))
-        const need = start && end ? dayCount({ startDate: start, endDate: end }) : 0
+        const need = !content && start && end ? dayCount({ startDate: start, endDate: end }) : 0
         return {
           id: t.id,
           title: t.title,
@@ -217,6 +219,25 @@ export const tripHandlers = [
     db.trips = db.trips.filter((t) => t.id !== Number(params.tripId))
     db.plans = db.plans.filter((p) => p.tripId !== Number(params.tripId))
     return new HttpResponse(null, { status: 204 })
+  }),
+  http.post('/api/trips/:tripId/copy', ({ request, params }) => {
+    const denied = requireAuth(request)
+    if (denied) return denied
+    const t = findTrip(params.tripId)
+    if (!t) return notFound()
+    const id = nextId()
+    const plans = plansOf(t.id).map((p) => ({ ...structuredClone(p), id: nextId(), tripId: id }))
+    const confirmed = plansOf(t.id).findIndex((p) => p.id === t.confirmedPlanId)
+    db.plans.push(...plans)
+    db.trips.push({
+      ...structuredClone(t),
+      id,
+      title: `${t.title} 사본`,
+      confirmedPlanId: plans[confirmed]?.id ?? null,
+      calendar: null,
+      sync: 'none',
+    })
+    return HttpResponse.json({ id }, { status: 201 })
   }),
   http.put('/api/trips/:tripId/confirmed-plan', async ({ request, params }) => {
     const denied = requireAuth(request)
@@ -382,11 +403,14 @@ export const tripHandlers = [
     const t = findTrip(params.tripId)
     if (!t) return notFound()
     const body = (await request.json()) as VisitCheckSaveRequest
-    t.visit = { checked: body.items.length, total: body.items.length }
+    const p = db.plans.find((x) => x.id === t.confirmedPlanId)
+    const total = p ? p.days.reduce((n, d) => n + d.length, 0) : body.items.length
+    const checked = body.items.filter((i) => i.visited).length
+    t.visit = { checked: total, total }
     return HttpResponse.json({
-      status: 'DONE',
-      checked: body.items.length,
-      total: body.items.length,
+      status: body.items.length >= total ? 'DONE' : 'PENDING',
+      checked,
+      total,
     })
   }),
   http.post(

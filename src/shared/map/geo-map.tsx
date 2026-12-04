@@ -1,0 +1,254 @@
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { Circle, CustomOverlayMap, Map, Polyline, useKakaoLoader } from 'react-kakao-maps-sdk'
+import { env } from '@/shared/config/env'
+import { cn } from '@/shared/lib/cn'
+import { MapCanvas, MapPin, type MapPoint } from './map-canvas'
+import { boundsOf, DEFAULT_CENTER, projector, type GeoBounds } from './geo-bounds'
+import type { LatLng } from './polyline'
+import { RouteLine, type RouteMode } from './route-line'
+
+/**
+ * 위경도로 그리는 지도 (TRD 9장).
+ * - 카카오맵 키(VITE_KAKAO_MAP_APP_KEY)가 있으면 카카오맵 위에 그린다
+ * - 키가 없거나 SDK를 못 불러오면 정적 바탕(MapCanvas)에 좌표를 비율로 옮겨 그린다. 표·타임라인은 그대로 쓸 수 있다 (PRD 003-06)
+ * 마커·선은 GeoPin·GeoLine·GeoCircle로 넣으면 두 모드에서 같은 모양으로 나온다.
+ */
+
+type GeoContext =
+  | { mode: 'static'; project: (p: LatLng) => MapPoint; metersToPercent: (m: number) => number }
+  | { mode: 'kakao' }
+
+const Ctx = createContext<GeoContext | null>(null)
+
+function useGeo() {
+  const ctx = useContext(Ctx)
+  if (!ctx) throw new Error('GeoPin·GeoLine은 GeoMap 안에서 써야 합니다')
+  return ctx
+}
+
+type GeoMapProps = {
+  /** 이 점들이 모두 보이게 맞춘다 */
+  fit: LatLng[]
+  river?: 'middle' | 'high' | 'low' | 'none'
+  road?: boolean
+  /** 지도 범위가 정해지거나 바뀔 때 ("이 지역에서 다시 찾기") */
+  onBoundsChange?: (bounds: GeoBounds) => void
+  children?: ReactNode
+  className?: string
+}
+
+export function GeoMap(props: GeoMapProps) {
+  return env.kakaoMapAppKey ? (
+    <KakaoGeoMap {...props} appkey={env.kakaoMapAppKey} />
+  ) : (
+    <StaticGeoMap {...props} />
+  )
+}
+
+function StaticGeoMap({ fit, river, road, onBoundsChange, children, className }: GeoMapProps) {
+  const fitKey = fit.map((p) => `${p.lat},${p.lng}`).join('|')
+  const bounds = useMemo(() => boundsOf(fit), [fitKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const value = useMemo<GeoContext>(() => {
+    const project = projector(bounds)
+    // 위도 1도 ≈ 111km. 세로 비율로 반경을 잰다
+    const metersToPercent = (m: number) =>
+      (m / 111_000 / (bounds.neLat - bounds.swLat)) * (100 - 28)
+    return { mode: 'static', project, metersToPercent }
+  }, [bounds])
+
+  useEffect(() => {
+    // 화면에 보이는 범위는 여백(14%)까지다
+    const lat = ((bounds.neLat - bounds.swLat) * 14) / 72
+    const lng = ((bounds.neLng - bounds.swLng) * 14) / 72
+    onBoundsChange?.({
+      swLat: bounds.swLat - lat,
+      swLng: bounds.swLng - lng,
+      neLat: bounds.neLat + lat,
+      neLng: bounds.neLng + lng,
+    })
+  }, [bounds]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  return (
+    <Ctx.Provider value={value}>
+      <MapCanvas river={river} road={road} className={className}>
+        {children}
+      </MapCanvas>
+    </Ctx.Provider>
+  )
+}
+
+function KakaoGeoMap({
+  appkey,
+  fit,
+  onBoundsChange,
+  children,
+  className,
+  ...rest
+}: GeoMapProps & { appkey: string }) {
+  const [loading, error] = useKakaoLoader({ appkey, libraries: [] })
+  const [map, setMap] = useState<kakao.maps.Map>()
+  const fitKey = fit.map((p) => `${p.lat},${p.lng}`).join('|')
+
+  // 점이 바뀌면 다시 맞춘다
+  useEffect(() => {
+    if (!map || fit.length === 0) return
+    const b = new kakao.maps.LatLngBounds()
+    fit.forEach((p) => b.extend(new kakao.maps.LatLng(p.lat, p.lng)))
+    map.setBounds(b, 60, 60, 60, 60)
+  }, [map, fitKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  if (error) {
+    return (
+      <div className={cn('absolute inset-0', className)}>
+        <StaticGeoMap fit={fit} onBoundsChange={onBoundsChange} {...rest}>
+          {children}
+        </StaticGeoMap>
+        <p
+          role="status"
+          className="absolute top-4 left-4 z-30 rounded-lg bg-white px-3 py-2 text-[13px] text-sub shadow-[0_2px_8px_rgba(30,36,32,.12)]"
+        >
+          지도를 불러오지 못했어요. 새로고침하면 다시 시도해요
+        </p>
+      </div>
+    )
+  }
+  if (loading) return <div className={cn('absolute inset-0 bg-map', className)} aria-busy />
+
+  const center = fit[0] ?? DEFAULT_CENTER
+  return (
+    <Ctx.Provider value={{ mode: 'kakao' }}>
+      <Map
+        center={center}
+        level={6}
+        className={cn('absolute! inset-0 size-full', className)}
+        onCreate={setMap}
+        onIdle={(m) => {
+          const b = m.getBounds()
+          const sw = b.getSouthWest()
+          const ne = b.getNorthEast()
+          onBoundsChange?.({
+            swLat: sw.getLat(),
+            swLng: sw.getLng(),
+            neLat: ne.getLat(),
+            neLng: ne.getLng(),
+          })
+        }}
+      >
+        {children}
+      </Map>
+    </Ctx.Provider>
+  )
+}
+
+/** 지도 위 좌표에 요소를 놓는다. anchor가 bottom이면 아래 끝이 좌표에 닿는다 */
+export function GeoPin({
+  position,
+  anchor = 'center',
+  z,
+  className,
+  children,
+}: {
+  position: LatLng
+  anchor?: 'center' | 'bottom'
+  z?: number
+  className?: string
+  children: ReactNode
+}) {
+  const geo = useGeo()
+  if (geo.mode === 'static') {
+    return (
+      <MapPin point={geo.project(position)} anchor={anchor} z={z} className={className}>
+        {children}
+      </MapPin>
+    )
+  }
+  return (
+    <CustomOverlayMap
+      position={position}
+      yAnchor={anchor === 'bottom' ? 1 : 0.5}
+      zIndex={z}
+      clickable
+    >
+      <div className={className}>{children}</div>
+    </CustomOverlayMap>
+  )
+}
+
+const KAKAO_LINE: Record<RouteMode, { weight: number; style: kakao.maps.StrokeStyles }> = {
+  walk: { weight: 3, style: 'shortdot' },
+  transit: { weight: 4, style: 'solid' },
+  taxi: { weight: 7, style: 'solid' },
+  temp: { weight: 3, style: 'shortdash' },
+  progress: { weight: 3, style: 'shortdash' },
+}
+
+/** 경로 선. 도보 점선, 대중교통 실선, 택시 굵은 실선, 임시 직선 회색 점선 (디자인 00) */
+export function GeoLine({
+  path,
+  mode,
+  color,
+  opacity,
+}: {
+  path: LatLng[]
+  mode: RouteMode
+  color: string
+  opacity?: number
+}) {
+  const geo = useGeo()
+  if (path.length < 2) return null
+  if (geo.mode === 'static') {
+    return (
+      <svg
+        viewBox="0 0 100 100"
+        preserveAspectRatio="none"
+        className="pointer-events-none absolute inset-0 size-full"
+        aria-hidden
+      >
+        <RouteLine points={path.map(geo.project)} mode={mode} color={color} opacity={opacity} />
+      </svg>
+    )
+  }
+  const s = KAKAO_LINE[mode]
+  return (
+    <Polyline
+      path={path}
+      strokeWeight={s.weight}
+      strokeStyle={s.style}
+      strokeColor={mode === 'temp' ? '#8A918B' : color}
+      strokeOpacity={opacity ?? 0.9}
+    />
+  )
+}
+
+/** 반경 원 (상세의 도보 15분) */
+export function GeoCircle({ center, radius }: { center: LatLng; radius: number }) {
+  const geo = useGeo()
+  if (geo.mode === 'static') {
+    const c = geo.project(center)
+    const r = geo.metersToPercent(radius)
+    return (
+      <span
+        aria-hidden
+        className="pointer-events-none absolute rounded-full border-[1.5px] border-dashed border-sky bg-sky/8"
+        style={{
+          left: `${c.x}%`,
+          top: `${c.y}%`,
+          width: `${r * 2}%`,
+          aspectRatio: '1',
+          transform: 'translate(-50%, -50%)',
+        }}
+      />
+    )
+  }
+  return (
+    <Circle
+      center={center}
+      radius={radius}
+      strokeWeight={1.5}
+      strokeColor="#1E9DEB"
+      strokeStyle="dash"
+      fillColor="#1E9DEB"
+      fillOpacity={0.08}
+    />
+  )
+}

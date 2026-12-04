@@ -46,7 +46,11 @@ describe('LoginRequiredModal (디자인 14-1, 14-2)', () => {
 
   it('로그인·회원가입으로 이동하는 링크가 있다', () => {
     renderModal('trip')
-    expect(screen.getByRole('link', { name: '로그인' })).toHaveAttribute('href', '/login')
+    // 로그인 뒤 지금 화면으로 돌아온다 (PRD 5.0)
+    expect(screen.getByRole('link', { name: '로그인' })).toHaveAttribute(
+      'href',
+      expect.stringMatching(/^\/login\?returnTo=/),
+    )
     expect(screen.getByRole('link', { name: '회원가입' })).toHaveAttribute('href', '/signup')
   })
 })

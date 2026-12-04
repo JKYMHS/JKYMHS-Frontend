@@ -82,7 +82,7 @@ export function ContentCard({
               </>
             )}
           </span>
-          <IoLabel value={item.io} />
+          {item.io && <IoLabel value={item.io} />}
         </span>
         <span className="flex items-center gap-1.5 pt-1">
           {isFestival ? (

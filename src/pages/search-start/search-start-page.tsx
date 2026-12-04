@@ -1,7 +1,7 @@
 import { CornerDownLeft, X } from 'lucide-react'
-import { Fragment, useState, type FormEvent, type ReactNode } from 'react'
+import { Fragment, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, NavLink, useNavigate, useSearchParams } from 'react-router'
-import { autocompleteGroups, recentSearches, searchSuggestionChips } from '@/mocks/data/search'
+import { useAutocomplete, useRecentSearchStore } from '@/features/explore'
 import { cn } from '@/shared/lib/cn'
 import { DdayBadge, SearchMark } from '@/shared/ui'
 
@@ -19,16 +19,48 @@ function highlight(text: string, query: string): ReactNode {
   )
 }
 
-/** 검색 시작 (디자인 03-5 첫 화면, 03-6 자동완성) · FUNC-002-07 */
+/** 추천 검색 칩 → 탐색 빠른 필터 (PRD 002-07) */
+const SUGGESTIONS = [
+  { label: '이번 주말 축제', to: '/explore?chip=weekend' },
+  { label: '지금 진행중', to: '/explore?chip=ongoing' },
+  { label: '밤에 가기 좋은 곳', to: '/explore?chip=night' },
+  { label: '아이와 함께', to: '/explore?tab=place&chip=with_kids' },
+]
+
+/** 검색 시작 (디자인 03-5 첫 화면, 03-6 자동완성) · FUNC-002-07 · CONTENT_AUTOCOMPLETE */
 export default function SearchStartPage() {
   const navigate = useNavigate()
   const [params] = useSearchParams()
   const [query, setQuery] = useState(params.get('q') ?? '')
   const typing = query.trim().length > 0
+  const groups = useAutocomplete(query)
+  const options = groups.flatMap((g) => g.items)
+  const [active, setActive] = useState(-1)
+  const recent = useRecentSearchStore((s) => s.words)
+  const addRecent = useRecentSearchStore((s) => s.add)
 
+  const search = (word: string) => {
+    if (word) addRecent(word)
+    navigate(word ? `/explore?q=${encodeURIComponent(word)}` : '/explore')
+  }
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    navigate(typing ? `/explore?q=${encodeURIComponent(query.trim())}` : '/explore')
+    const picked = options[active]
+    if (picked) {
+      addRecent(picked.title)
+      navigate(picked.to)
+    } else search(query.trim())
+  }
+  // ↑↓로 자동완성 항목을 옮겨 다닌다
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (!options.length) return
+    if (e.key === 'ArrowDown') {
+      e.preventDefault()
+      setActive((i) => (i + 1) % options.length)
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault()
+      setActive((i) => (i <= 0 ? options.length - 1 : i - 1))
+    }
   }
 
   return (
@@ -64,7 +96,11 @@ export default function SearchStartPage() {
             <input
               autoFocus
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onChange={(e) => {
+                setQuery(e.target.value)
+                setActive(-1)
+              }}
+              onKeyDown={onKeyDown}
               aria-label="축제, 관광지, 지역 이름으로 찾기"
               placeholder="축제, 관광지, 지역 이름으로 찾기"
               className="h-full min-w-0 flex-1 bg-transparent text-[17px] caret-sky outline-none placeholder:text-muted"
@@ -89,7 +125,12 @@ export default function SearchStartPage() {
           {typing && (
             <>
               <div role="listbox" aria-label="자동완성" className="flex flex-col pt-2 pb-2.5">
-                {autocompleteGroups.map((group, gi) => (
+                {groups.length === 0 && (
+                  <span className="px-6 py-3 text-sm text-sub">
+                    {query.trim().length < 2 ? '두 글자 이상 입력해 주세요' : '맞는 곳이 없어요'}
+                  </span>
+                )}
+                {groups.map((group, gi) => (
                   <Fragment key={group.label}>
                     <span
                       className={cn(
@@ -99,33 +140,26 @@ export default function SearchStartPage() {
                     >
                       {group.label}
                     </span>
-                    {group.items.map((item, ii) => {
-                      const active = gi === 0 && ii === 0
+                    {group.items.map((item) => {
+                      const on = options[active]?.key === item.key
                       return (
                         <Link
-                          key={item.id}
+                          key={item.key}
                           role="option"
-                          aria-selected={active}
-                          to={`/explore?q=${encodeURIComponent(item.title)}`}
+                          aria-selected={on}
+                          to={item.to}
+                          onClick={() => addRecent(item.title)}
                           className={cn(
                             'grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-3.5 px-6 py-2 hover:bg-[#F5F8FA]',
-                            active && 'bg-[#F5F8FA]',
+                            on && 'bg-[#F5F8FA]',
                           )}
                         >
-                          <span
-                            className="grid h-[34px] w-11 place-items-center rounded-[7px] text-[13px] text-sub"
-                            style={{ background: item.thumb }}
-                          >
+                          <span className="grid h-[34px] w-11 place-items-center rounded-[7px] bg-[#E3E8EC] text-[13px] text-sub">
                             {item.icon && '◎'}
                           </span>
                           <span className="flex flex-col gap-px">
                             <span className="text-[15px] font-semibold">
                               {highlight(item.title, query)}
-                              {item.note && (
-                                <span className="ml-1 text-xs font-medium text-sub">
-                                  {highlight(item.note, query)}
-                                </span>
-                              )}
                             </span>
                             <span className="text-xs text-sub">
                               {item.meta}
@@ -136,7 +170,7 @@ export default function SearchStartPage() {
                             <DdayBadge className="rounded-[5px] px-[7px] py-0.5 text-[11px]">
                               {item.dday}
                             </DdayBadge>
-                          ) : active ? (
+                          ) : on ? (
                             <CornerDownLeft size={12} className="text-muted" />
                           ) : (
                             <span />
@@ -152,22 +186,39 @@ export default function SearchStartPage() {
                   <span className="font-mono">↑↓</span> 이동 · <span className="font-mono">↵</span>{' '}
                   탐색에서 보기
                 </span>
-                <span>최근 검색: {recentSearches.join(', ')}</span>
+                {recent.length > 0 && <span>최근 검색: {recent.slice(0, 3).join(', ')}</span>}
               </div>
             </>
           )}
         </form>
         {!typing && (
-          <div className="flex gap-2">
-            {searchSuggestionChips.map((chip) => (
-              <Link
-                key={chip}
-                to={`/explore?chip=${encodeURIComponent(chip)}`}
-                className="rounded-full bg-field px-3.5 py-2 text-sm font-semibold hover:bg-surface"
-              >
-                {chip}
-              </Link>
-            ))}
+          <div className="flex flex-col items-center gap-4">
+            <div className="flex gap-2">
+              {SUGGESTIONS.map((chip) => (
+                <Link
+                  key={chip.label}
+                  to={chip.to}
+                  className="rounded-full bg-field px-3.5 py-2 text-sm font-semibold hover:bg-surface"
+                >
+                  {chip.label}
+                </Link>
+              ))}
+            </div>
+            {recent.length > 0 && (
+              <div aria-label="최근 검색" className="flex items-center gap-2 text-[13px] text-sub">
+                최근 검색
+                {recent.map((word) => (
+                  <button
+                    key={word}
+                    type="button"
+                    onClick={() => search(word)}
+                    className="font-semibold text-ink hover:underline"
+                  >
+                    {word}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         )}
       </main>

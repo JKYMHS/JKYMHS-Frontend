@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useCompareStore } from '@/features/compare'
 import { renderRoute } from '@/test/render-route'
 
 describe('마이페이지 — 찜한 곳 (06, 06-2) · FUNC-002-06, 08', () => {
@@ -24,14 +25,28 @@ describe('마이페이지 — 찜한 곳 (06, 06-2) · FUNC-002-06, 08', () => {
   })
 
   it('카드 체크로 비교에 담고 빼면 트레이와 요약이 함께 바뀐다', async () => {
+    useCompareStore.setState({ ids: [101, 103] })
     renderRoute('/my/likes?tab=place')
-    expect(await screen.findByText('비교', { selector: 'span' })).toHaveTextContent('비교 2')
-    const note = screen.getByRole('note', { name: '비교 요약' })
+    await waitFor(() =>
+      expect(screen.getByText('비교', { selector: 'span' })).toHaveTextContent('비교 2'),
+    )
+    const note = await screen.findByRole('note', { name: '비교 요약' })
     expect(note).toHaveTextContent('비교 중인 2곳')
+    expect(note).toHaveTextContent('경복궁은 화요일 휴무예요')
 
     await userEvent.click(screen.getByRole('checkbox', { name: '경복궁 비교에 담기' }))
-    expect(screen.getByText('비교', { selector: 'span' })).toHaveTextContent('비교 1')
-    expect(note).toHaveTextContent('비교 중인 1곳')
+    await waitFor(() =>
+      expect(screen.getByText('비교', { selector: 'span' })).toHaveTextContent('비교 1'),
+    )
+    expect(screen.getByRole('note', { name: '비교 요약' })).toHaveTextContent('비교 중인 1곳')
+  })
+
+  it('비교 요약은 기간이 겹치는 축제를 알려 준다', async () => {
+    useCompareStore.setState({ ids: [6, 3, 4] })
+    renderRoute('/my/likes')
+    expect(await screen.findByRole('note', { name: '비교 요약' })).toHaveTextContent(
+      '정동야행·이태원지구촌축제는 10.24 – 25에 겹쳐요',
+    )
   })
 
   it('카드를 누르면 선택되고, 지도 마커와 번호가 같다', async () => {
@@ -63,9 +78,13 @@ describe('마이페이지 — 찜한 곳 (06, 06-2) · FUNC-002-06, 08', () => {
   })
 
   it('코스 추천을 누르면 비교 장소를 꼭 포함할 장소로 넘긴다', async () => {
+    useCompareStore.setState({ ids: [3, 4] })
     const { router } = renderRoute('/my/likes')
-    await userEvent.click(await screen.findByRole('button', { name: '코스 추천' }))
+    // 비교 장소를 받기 전에는 눌리지 않는다
+    const recommend = await screen.findByRole('button', { name: '코스 추천' })
+    await waitFor(() => expect(recommend).toBeEnabled())
+    await userEvent.click(recommend)
     await waitFor(() => expect(router.state.location.pathname).toBe('/recommend'))
-    expect(router.state.location.state).toMatchObject({ mustVisitIds: expect.any(Array) })
+    expect(router.state.location.state).toEqual({ mustVisitIds: [3, 4] })
   })
 })

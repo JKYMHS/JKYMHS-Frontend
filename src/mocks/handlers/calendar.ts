@@ -96,11 +96,9 @@ export const calendarHandlers = [
     const jobId = nextId()
     const trips = body.tripIds.map((id) => {
       const t = db.trips.find((x) => x.id === id)
-      return {
-        tripId: id,
-        itemCount: t?.confirmedPlanId ? 5 : 0,
-        skipped: t?.confirmedPlanId ? null : 'NOT_CONFIRMED',
-      }
+      const plan = db.plans.find((p) => p.id === t?.confirmedPlanId)
+      const itemCount = plan ? plan.days.reduce((n, d) => n + d.length, 0) : 0
+      return { tripId: id, itemCount, skipped: plan ? null : 'NOT_CONFIRMED' }
     })
     db.calendarJobs.set(jobId, {
       tripIds: body.tripIds,

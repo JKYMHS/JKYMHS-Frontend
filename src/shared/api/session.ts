@@ -7,15 +7,22 @@ import { create } from 'zustand'
 type SessionState = {
   accessToken?: string
   status: 'unknown' | 'authed' | 'guest'
+  /**
+   * 사용자가 직접 끝낸 세션(탈퇴 등)이면 true. 로그인 필요 화면이 로그인으로 보내지 않고
+   * 화면이 옮겨 가기를 기다린다
+   */
+  leaving: boolean
   signIn: (accessToken: string) => void
-  signOut: () => void
+  signOut: (options?: { leaving?: boolean }) => void
 }
 
 export const useSessionStore = create<SessionState>()((set) => ({
   accessToken: undefined,
   status: 'unknown',
-  signIn: (accessToken) => set({ accessToken, status: 'authed' }),
-  signOut: () => set({ accessToken: undefined, status: 'guest' }),
+  leaving: false,
+  signIn: (accessToken) => set({ accessToken, status: 'authed', leaving: false }),
+  signOut: (options) =>
+    set({ accessToken: undefined, status: 'guest', leaving: options?.leaving ?? false }),
 }))
 
 export const getAccessToken = () => useSessionStore.getState().accessToken

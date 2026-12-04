@@ -4,7 +4,7 @@ import { cn } from '@/shared/lib/cn'
 import { Button, Modal } from '@/shared/ui'
 import { StarRating } from './star-rating'
 
-type VisitPlace = { id: string; name: string; visited?: boolean; rating: number }
+export type VisitPlace = { id: string; name: string; visited?: boolean; rating: number }
 
 /** 방문 확인: 장소별 다녀왔는지 + 만족도 (시안 E-3) · FUNC-003-09 */
 export function VisitCheckModal({
@@ -15,6 +15,8 @@ export function VisitCheckModal({
   planName,
   places,
   onSave,
+  onLater,
+  pending = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -22,7 +24,10 @@ export function VisitCheckModal({
   period: string
   planName: string
   places: Record<number, VisitPlace[]>
-  onSave: (visited: number, total: number) => void
+  onSave: (places: VisitPlace[]) => void
+  /** "나중에" (안 누르면 닫기만) */
+  onLater?: () => void
+  pending?: boolean
 }) {
   const [items, setItems] = useState(places)
   const [day, setDay] = useState(1)
@@ -132,10 +137,12 @@ export function VisitCheckModal({
           · 나머지는 나중에 해도 돼요
         </span>
         <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => onOpenChange(false)}>
+          <Button variant="secondary" onClick={() => (onLater ? onLater() : onOpenChange(false))}>
             나중에
           </Button>
-          <Button onClick={() => onSave(visited, all.length)}>저장</Button>
+          <Button disabled={pending} onClick={() => onSave(all)}>
+            저장
+          </Button>
         </div>
       </div>
     </Modal>

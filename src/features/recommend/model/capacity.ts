@@ -11,7 +11,7 @@ export const PACE_DAILY_CAP = { relaxed: 3, packed: 5 } as const
 export type PaceKey = keyof typeof PACE_DAILY_CAP
 
 /** 비교 담기 목록 → 추천 요청의 꼭 포함할 장소. 11곳부터는 5단계에서 바꿔 담는다 */
-export function limitCompareForRecommend(ids: string[]) {
+export function limitCompareForRecommend<T>(ids: T[]) {
   return ids.slice(0, MUST_VISIT_LIMIT)
 }
 

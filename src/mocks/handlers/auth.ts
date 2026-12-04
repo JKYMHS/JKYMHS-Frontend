@@ -6,7 +6,7 @@ import type {
   SignupRequest,
 } from '@/features/auth/api/types'
 import { db } from '../db/state'
-import { fail, MOCK_ACCESS_TOKEN, requireAuth } from './utils'
+import { fail, failWith, MOCK_ACCESS_TOKEN, requireAuth } from './utils'
 
 /** 목업 계정: minji@example.com / tripseoulgo1. google@example.com은 구글 전용 계정 */
 const signIn = () => {
@@ -15,11 +15,32 @@ const signIn = () => {
 }
 
 export const authHandlers = [
-  http.post('/api/auth/email/send', () => HttpResponse.json({ expiresIn: 300, resendAfter: 60 })),
+  // 목업 인증 코드는 항상 482913
+  http.post('/api/auth/email/send', async ({ request }) => {
+    const body = (await request.json()) as { email: string; purpose: string }
+    if (body.purpose === 'SIGNUP' && body.email === db.member.email) {
+      return fail(409, 'EMAIL_ALREADY_EXISTS', '이미 가입된 이메일입니다.')
+    }
+    db.verifyAttempts = 0
+    return HttpResponse.json({ expiresIn: 300, resendAfter: 60 })
+  }),
   http.post('/api/auth/email/verify', async ({ request }) => {
     const body = (await request.json()) as { code: string }
     if (body.code !== '482913') {
-      return fail(400, 'VERIFICATION_CODE_MISMATCH', '인증 코드가 일치하지 않습니다.')
+      db.verifyAttempts += 1
+      if (db.verifyAttempts >= 5) {
+        return fail(
+          410,
+          'VERIFICATION_CODE_EXPIRED',
+          '인증 코드가 만료되었습니다. 다시 요청해주세요.',
+        )
+      }
+      return failWith(
+        400,
+        'VERIFICATION_CODE_MISMATCH',
+        '인증 코드가 일치하지 않습니다.',
+        `남은 시도 횟수: ${5 - db.verifyAttempts}`,
+      )
     }
     return HttpResponse.json({ verificationToken: 'mock-verification', expiresIn: 600 })
   }),
@@ -30,6 +51,12 @@ export const authHandlers = [
     }
     db.member = { ...db.member, email: body.email, onboardingStatus: 'NOT_STARTED' }
     db.password = body.password
+    db.consents = {
+      ...db.consents,
+      LOCATION: body.consents.location,
+      BEHAVIOR_DATA: body.consents.behaviorData,
+      EMAIL_NOTIFICATION: body.consents.emailNotification,
+    }
     return HttpResponse.json(signIn(), { status: 201 })
   }),
   http.post('/api/auth/login', async ({ request }) => {

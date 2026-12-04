@@ -1,3 +1,6 @@
 export { MapCanvas, MapPin, MapPanel, ZoomControl, type MapPoint } from './map-canvas'
 export { ExploreMarker, NumberMarker, StartMarker, type MarkerState } from './markers'
 export { RouteLine, RouteLegend, type RouteMode } from './route-line'
+export { GeoMap, GeoPin, GeoLine, GeoCircle } from './geo-map'
+export { boundsOf, bboxParam, projector, type GeoBounds } from './geo-bounds'
+export { decodePolyline, encodePolyline, type LatLng } from './polyline'

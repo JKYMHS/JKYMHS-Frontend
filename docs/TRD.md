@@ -15,7 +15,7 @@
 | # | 결정 | 근거 |
 |---|---|---|
 | 1 | Vite + React + TypeScript SPA | 데스크톱 전용, SEO 요구 없음, 지도·표 중심의 인터랙티브 화면 |
-| 2 | **API 명세서와 일치하는 기능만 실제 API에 연결**한다. 일치하지 않는 기능은 화면을 만들되 MSW 목업으로만 동작시킨다 | 2026-10-28 결정. 2026-12-02부터 대조 기준은 백엔드 develop 코드(`2a723ef`)다. 백엔드 DTO·ErrorCode가 노션 API 명세서 문구를 따른다 ([7장](#7-api-연결-현황)) |
+| 2 | **API 명세서와 일치하는 기능만 실제 API에 연결**한다. 일치하지 않는 기능은 화면을 만들되 MSW 목업으로만 동작시킨다 | 2026-10-28 결정. 2026-12-02부터 대조 기준은 백엔드 develop 코드(`868b41b`)다. 백엔드 DTO·ErrorCode가 노션 API 명세서 문구를 따른다 ([7장](#7-api-연결-현황)) |
 | 3 | 액세스 토큰은 메모리, 리프레시 토큰은 서버가 내려주는 **httpOnly 쿠키** `refreshToken` (Path=/api/auth) | 2026-10-28 결정(A). 2026-12-02 백엔드 반영 확인 ([4.1](#41-토큰-보관)) |
 | 4 | 에러 응답의 **`code` 필드**로 분기한다. 없으면(프록시·네트워크 오류) HTTP 상태로 대체 | 2026-10-28 결정(B). 2026-12-02 백엔드 반영 확인. 코드와 상태는 백엔드 `ErrorCode` 기준 ([5.3](#53-에러-처리)) |
 | 5 | AI 코스 생성 진행·캘린더 작업 상태는 **polling**으로 받는다. SSE는 쓰지 않는다 | 2026-12-02 결정(C 변경). 백엔드에 SSE가 없고, polling 응답이 `pollAfterMs`와 추천 단계(`step`·`stepIndex`·`stepTotal`)를 준다 ([6장](#6-실시간-진행-상태-polling)) |
@@ -221,7 +221,7 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 
 | 대상 | 방식 |
 |---|---|
-| AI 코스 생성 | `POST /api/recommendations` → 202 `{ requestId, pollAfterMs, left, warnings }`. `GET /api/recommendations/{requestId}`를 `pollAfterMs` 간격으로 조회. `PENDING` → `step`(QUEUED·CANDIDATES·COMPOSE·HOURS·ROUTES·MEALS)·`stepIndex`·`stepTotal`로 단계 표시, `DONE`·`FALLBACK` → 결과(코스 3개, `isFallback`), `FAILED` → 실패 화면(`refunded`, `reason`). `FALLBACK`이면 "기본 추천 코스예요" 안내. "추천 횟수는 차감되지 않았어요"는 서버가 합의 정책(FALLBACK 미차감)을 반영한 뒤에만 표시하며 `api-readiness`로 켠다. 남은 횟수는 서버 응답 값 그대로 쓴다 |
+| AI 코스 생성 | `POST /api/recommendations` → 202 `{ requestId, pollAfterMs, left, warnings }`. `GET /api/recommendations/{requestId}`를 `pollAfterMs` 간격으로 조회. `PENDING` → `step`(QUEUED·CANDIDATES·COMPOSE·HOURS·ROUTES·MEALS)·`stepIndex`·`stepTotal`로 단계 표시, `DONE`·`FALLBACK` → 결과(코스 3개, `isFallback`), `FAILED` → 실패 화면(`refunded`, `reason`). `FALLBACK`이면 "기본 추천 코스예요" 안내. "추천 횟수는 차감되지 않았어요"도 함께 보여 준다. 남은 횟수는 서버 응답 값 그대로 쓴다 |
 | 캘린더 작업 | 업로드 `POST /api/trips/{tripId}/calendar-uploads` → `{ jobId, pollAfterMs }`, 일괄 `POST /api/calendar/jobs`, 연동 해제(모두 지우기) `DELETE /api/calendar` → `{ jobId }`. `GET /api/calendar/jobs/{jobId}`를 조회해 `PENDING`·`RUNNING`이면 계속, `DONE`·`PARTIAL_FAILED`·`FAILED`면 끝. 실패 항목은 `failedItems`로 표시하고 `retryable`이면 `POST .../retry-failed` |
 
 ---
@@ -230,14 +230,14 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 
 결정 2: **이 표에서 "연결"인 것만 실제 API를 호출한다.** "부분"은 표의 연결 범위만 호출하고 나머지는 목업으로 둔다. 판단은 `shared/api/api-readiness.ts` 한 곳에서 한다.
 
-- 2026-12-02 백엔드 develop(`2a723ef`)과 대조했다. 기능 명세 변경(여행 > 일정안, 새 온보딩, 탐색 지도·필터, 캘린더 선택 등)은 모두 백엔드에 있다.
+- 2026-12-02 백엔드 develop(`868b41b`)과 대조했다. 기능 명세 변경(여행 > 일정안, 새 온보딩, 탐색 지도·필터, 캘린더 선택 등)은 모두 백엔드에 있다.
 - 목업 모드(`VITE_API_MOCKING=true`)에서는 MSW가 같은 경로·같은 응답 형식으로 답한다. 실제 서버 모드에서는 "부분"의 미연결 범위만 목업 동작(FE 계산)으로 남는다.
 - 백엔드가 바뀌면 이 표, `api-readiness.ts`, `features/*/api/types.ts`, MSW 핸들러를 함께 고친다.
 
 | 기능 (PRD) | API | 상태 | 비고 |
 |---|---|---|---|
 | 이메일 인증 (001-06) | `POST /api/auth/email/send`, `/verify` (`purpose`: SIGNUP·RESET_PASSWORD) | 연결 | |
-| 이메일 가입 (001-05, 07) | `POST /api/auth/signup` | 부분 | 가입 본문의 동의에 **위치 정보가 없다**. FE는 가입 직후 위치 동의를 `PUT /api/members/me/consents`(`LOCATION`)로 따로 보낸다 |
+| 이메일 가입 (001-05, 07) | `POST /api/auth/signup` | 연결 | 동의에 위치 정보(`consents.location`) 포함 |
 | 로그인·재발급·로그아웃 (001-01, 11) | `POST /api/auth/login`, `/reissue`, `/logout` | 연결 | 4.1 |
 | 구글 로그인·가입 (001-02, 08) | `POST /api/auth/google`, `/api/auth/google/link` | 부분 | `result`: LOGGED_IN·SIGNED_UP·LINK_REQUIRED. **SIGNED_UP은 약관 동의 전에 계정이 이미 만들어진다**(PRD 001-08과 다름). FE는 SIGNED_UP이면 약관 화면을 보여주고 동의를 `PUT /consents`로 저장한다. 약관 단계에서 이탈하면 계정이 남는 문제는 백엔드 수정 대기 |
 | 구글 계정 연결·해제 (001-04) | `POST`·`DELETE /api/members/me/google` | 연결 | 해제는 비밀번호가 없으면 409 `PASSWORD_REQUIRED_FOR_UNLINK` |
@@ -254,8 +254,8 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 | 비교 담기 (002-08) | `GET /api/contents/lookup?ids=` | 연결 | 브라우저에 저장한 id로 최신 정보 조회(최대 50개), `missingIds`는 목록에서 뺀다 |
 | 출발지 검색·현재 위치 (003-01) | `GET /api/places/search`, `/api/places/reverse-geocode` | 연결 | |
 | 남은 추천 횟수 (003-01) | `GET /api/recommendations/quota` | 연결 | `defaults`(동행·시작 시간)도 준다 |
-| 추천 요청 (003-01) | `POST /api/recommendations` | 부분 | 연결: 지역, 시·군·구 복수(`districtIds`), 기간, 시작 시간, 출발지 좌표, 동행·아이 나이, 실내 위주, 꼭 포함할 장소(`requiredContentIds`), `targetTripId`. **서버에 아직 없는 합의 정책(2026-11-24):** 꼭 포함 최대 10개(서버는 5개, 넘으면 400 `SCHEDULE_LIMIT_EXCEEDED`), `allowOverPace`(보내면 무시됨), 용량 초과 에러. FE는 합의대로 보내고, 용량 확인 모달은 FE 계산으로 띄운다 |
-| 추천 결과·다시 추천·저장 (003-02, 05, 004-07) | `GET /api/recommendations/{id}`, `POST /{id}/retry`, `POST /{id}/save` | 부분 | 결과는 코스 3개. **서버는 FALLBACK도 횟수를 센다**(합의와 다름) — 서버 반영 전에는 "차감되지 않았어요" 문구를 숨긴다 |
+| 추천 요청 (003-01) | `POST /api/recommendations` | 부분 | 연결: 지역, 시·군·구 복수(`districtIds`), 기간, 시작 시간, 출발지 좌표, 동행·아이 나이, 실내 위주, 꼭 포함할 장소(`requiredContentIds`), `targetTripId`. 꼭 포함할 장소는 최대 10개. **서버에 아직 없는 합의 정책(2026-11-24):** `allowOverPace`와 용량 초과 에러. 용량 확인 모달은 FE 계산으로 띄운다 |
+| 추천 결과·다시 추천·저장 (003-02, 05, 004-07) | `GET /api/recommendations/{id}`, `POST /{id}/retry`, `POST /{id}/save` | 연결 | 결과는 코스 3개. FALLBACK은 횟수를 차감하지 않는다 |
 | 경로 다시 계산 (003-03) | `POST /api/routes` | 연결 | 서버의 수단 선택 기준(대중교통이 택시의 1.5배 이하면 대중교통)이 합의(대중교통 경로가 없을 때만 택시)와 다름 — FE 영향 없음 |
 | 내 여행 (004-01, 03~05, 08) | `GET`·`POST /api/trips`, `GET /targets`, `GET`·`PATCH`·`DELETE /{tripId}`, `POST /{tripId}/copy`, `PUT /{tripId}/confirmed-plan` | 연결 | 목록 `filter`: all·upcoming·past·unconfirmed |
 | 일정안 (004-02, 06) | `POST /api/trips/{tripId}/plans`, `GET`·`PUT`·`PATCH`·`DELETE /{planId}`, `POST /{planId}/copy`, `POST /{planId}/items` | 연결 | 저장은 `version` 낙관적 잠금(409 `SCHEDULE_VERSION_CONFLICT`) |
@@ -269,32 +269,33 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 
 | 상태 | 위치 | 저장 | 비고 |
 |---|---|---|---|
-| 서버 데이터 | TanStack Query | 메모리 | |
-| 세션(액세스 토큰, 사용자 요약, 온보딩 상태) | `useSessionStore` | 메모리 | 4.1 |
-| 로그인 후 이어서 실행 | `pendingAction` | sessionStorage | 3장 |
-| 비교 목록 | `useCompareStore` | localStorage (`edgl:compare`) | 개수 제한 없음, 삭제된 콘텐츠는 조회 시 제거 |
-| 추천 요청 입력값 | `useRecommendDraftStore` | sessionStorage | 단계 이동·새로고침 대비. 현재 위치 좌표는 저장하지 않음 |
+| 서버 데이터 | TanStack Query (`features/*/api/queries.ts`) | 메모리 | 화면은 이 훅으로만 서버 값을 읽는다 |
+| 세션(액세스 토큰) | `useSessionStore` (`shared/api/session.ts`) | 메모리 | 4.1. 사용자 정보는 `useMe`(서버 데이터) |
+| 비교 목록 | `useCompareStore` | localStorage (`edgl:compare`) | 콘텐츠 id만. 내용은 `lookup`으로 받고 삭제된 id는 뺀다 |
 | 최근 검색어 | `useRecentSearchStore` | localStorage (`edgl:recent-search`) | 최대 10개 |
-| OAuth `state` | — | sessionStorage | 4.4 |
-| 탐색 필터·탭·정렬 | URL 쿼리 | 주소 | 공유·뒤로 가기 대응 |
+| 추천 요청 입력값 | `useRecommendDraftStore` | sessionStorage (`edgl:recommend-draft`) | 현재 위치로 고른 출발지는 저장하지 않는다 |
+| 회원가입 단계 값 | `useSignupStore` | 메모리 | 비밀번호가 있어 저장소에 두지 않는다. 온보딩이 열리면 지운다 |
+| 비밀번호 찾기 인증 결과 | 화면 이동 state | 메모리 | |
+| OAuth `state`·목적·복귀 주소 | — | sessionStorage (`edgl:oauth`) | 4.4. 콜백에서 한 번 쓰고 지운다 |
+| 탐색 필터·탭·정렬·지도 범위 | URL 쿼리 (`tab`, `chip`, `sort`, `q`, `region`, `bbox`) | 주소 | 공유·뒤로 가기 대응 |
 
 ---
 
 ## 9. 지도
 
-- 카카오맵 SDK는 `VITE_KAKAO_MAP_APP_KEY`로 필요할 때 한 번만 불러온다(`autoload=false`).
-- `shared/map` 공통 컴포넌트
+- 모든 지도는 위경도로 그린다. `shared/map/geo-map.tsx`의 `GeoMap`·`GeoPin`·`GeoLine`·`GeoCircle`을 쓴다.
+  - `VITE_KAKAO_MAP_APP_KEY`가 있으면 카카오맵 SDK(`react-kakao-maps-sdk`)를 불러와 그 위에 그린다. 점들이 모두 보이게 범위를 맞추고, 움직이면 범위를 알려 준다("이 지역에서 다시 찾기"의 `bbox`).
+  - 키가 없거나 SDK를 못 불러오면 정적 바탕(`MapCanvas`)에 좌표를 비율로 옮겨 그린다. 표·타임라인은 그대로 동작한다 (PRD 003-06). 테스트도 이 모드로 돈다.
+- 이동 구간 선은 서버가 주는 encoded polyline(정밀도 5)을 `decodePolyline`으로 풀어 그린다. 순서를 바꾼 일차는 "경로 다시 계산" 전까지 임시 직선이다.
+- 마커 모양(`ExploreMarker`, `NumberMarker`)은 `position`(위경도)을 받으면 두 모드에서 같게 나온다.
 
 | 컴포넌트 | 쓰임 |
 |---|---|
-| `MapView` | 지도 틀, 범위 맞춤, 로딩 실패 시 재시도 안내 (PRD 003-06) |
+| `GeoMap` | 지도 틀, 범위 맞춤, 로딩 실패 시 안내 |
 | `ExploreMarker` | 탐색 마커 기본·강조·선택 (디자인 00) |
-| `CourseMarker` | 일차 색 번호 마커 (1~4일차 색) |
-| `RouteLine` | 도보 점선, 대중교통 실선, 택시 굵은 실선, 임시 직선 회색 점선 |
-| `RadiusCircle` | 도보 15분 반경 |
-
-- 표 행 hover ↔ 마커 강조는 선택 상태를 화면 단위 스토어로 공유한다.
-- 키가 없거나 SDK 로딩에 실패하면 지도 영역에 안내를 보여주고 표·타임라인은 그대로 동작한다.
+| `NumberMarker` | 코스·함께 가기 좋은 곳 번호 마커 (1~4일차 색) |
+| `GeoLine` | 도보 점선, 대중교통 실선, 택시 굵은 실선, 임시 직선 회색 점선 |
+| `GeoCircle` | 도보 15분 반경 |
 
 ---
 
@@ -358,6 +359,13 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 
 - Superset 작업공간은 포트가 작업공간마다 다르다(3100, 3110…). 구글 콘솔과 카카오 앱에는 실제로 쓸 포트의 주소를 등록해야 한다.
 
+**실제 백엔드에 붙이기**
+
+1. 백엔드를 `AUTH_COOKIE_SECURE=false`로 띄운다(로컬 http).
+2. `.env.local`에 `VITE_API_MOCKING=false`, `VITE_API_BASE_URL=http://localhost:8080`. Vite 프록시가 `/api`를 백엔드로 보낸다.
+3. 지도는 `VITE_KAKAO_MAP_APP_KEY`, 구글 로그인·캘린더는 `VITE_GOOGLE_*`를 채운다(콘솔에 지금 포트 주소 등록).
+4. 서버가 합의 정책을 반영하면 `shared/api/api-readiness.ts`의 값을 `true`로 바꾼다.
+
 **코드 규칙**
 
 - TypeScript `strict`, `any` 금지(불가피하면 이유를 주석으로).
@@ -371,7 +379,6 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 
 | # | 내용 | 담당 |
 |---|---|---|
-| 1 | AI 파트 합의 정책(2026-11-24) 반영: 꼭 포함 최대 10개(`MAX_REQUIRED`), `allowOverPace`와 일정 용량 검사·에러 코드·응답 필드, FALLBACK 횟수 미차감, 이동 수단 기준(대중교통 경로가 없을 때만 택시), 추천 결과 DB 24시간 보관(지금은 Redis 24시간) | 백엔드 |
-| 2 | 가입 요청 동의에 위치 정보(`location`) 추가 | 백엔드 |
-| 3 | 구글 신규 가입이 약관 동의 전에 계정을 만드는 문제 (PRD 001-08: 약관 단계 이탈 시 계정 미생성) | 백엔드 |
-| 4 | 카카오맵 JavaScript 키, 구글 OAuth 클라이언트 등록 | 사용자 |
+| 1 | AI 파트 합의 정책(2026-11-24) 반영: `allowOverPace`와 일정 용량 검사·에러 코드·응답 필드, 이동 수단 기준(대중교통 경로가 없을 때만 택시), 추천 결과 DB 24시간 보관(지금은 Redis 24시간) | 백엔드 |
+| 2 | 구글 신규 가입이 약관 동의 전에 계정을 만드는 문제 (PRD 001-08: 약관 단계 이탈 시 계정 미생성) | 백엔드 |
+| 3 | 카카오맵 JavaScript 키, 구글 OAuth 클라이언트 등록 | 사용자 |

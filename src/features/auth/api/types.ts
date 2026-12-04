@@ -1,4 +1,4 @@
-/** 백엔드 auth·user DTO (develop 2a723ef). 바뀌면 MSW 핸들러와 함께 고친다 (TRD 5.1) */
+/** 백엔드 auth·user DTO (develop 868b41b). 바뀌면 MSW 핸들러와 함께 고친다 (TRD 5.1) */
 export type OnboardingStatus = 'NOT_STARTED' | 'SKIPPED' | 'DONE'
 export type VerificationPurpose = 'SIGNUP' | 'RESET_PASSWORD'
 
@@ -17,6 +17,7 @@ export type SignupRequest = {
     privacy: boolean
     behaviorData: boolean
     emailNotification: boolean
+    location: boolean
   }
 }
 export type LoginRequest = { email: string; password: string }

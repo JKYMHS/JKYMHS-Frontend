@@ -45,6 +45,29 @@ export type MockRecommendation = {
   polls: number
   fallback: boolean
   fail: boolean
+  /** 화면 확인용: 생성 중에서 멈춰 있다 (디자인 08) */
+  stuck?: boolean
+}
+
+const DEMO_REQUEST: RecommendationCreateRequest = {
+  regionId: 1,
+  districtIds: [11, 12],
+  startDate: '2026-10-24',
+  endDate: '2026-10-25',
+  startTime: '10:00',
+  origin: { name: '서울역', address: '서울 용산구 한강대로 405', lat: 37.5547, lng: 126.9707 },
+  companion: 'friends',
+  indoor: false,
+  requiredContentIds: [3],
+}
+
+/** 화면 목록(/__screens)에서 바로 여는 추천: 1 결과(09), 2 생성 중(08) */
+function initialRecommendations() {
+  const base = { previousId: null, fallback: false, fail: false, body: DEMO_REQUEST }
+  return new Map<number, MockRecommendation>([
+    [1, { ...base, id: 1, polls: 99 }],
+    [2, { ...base, id: 2, polls: 2, stuck: true }],
+  ])
 }
 
 type Db = {
@@ -62,6 +85,8 @@ type Db = {
   calendar: { linked: boolean; googleEmail: string; defaultCalendarId: string }
   calendarJobs: Map<number, { tripIds: number[]; polls: number; total: number }>
   nextId: number
+  /** 이메일 인증 오입력 횟수 */
+  verifyAttempts: number
 }
 
 function initialMember(status: OnboardingStatus = 'DONE'): MemberMeResponse {
@@ -260,12 +285,13 @@ function createDb(): Db {
     },
     likedIds: new Set(initialLikedIds),
     quota: { total: 10, used: 3 },
-    recommendations: new Map(),
+    recommendations: initialRecommendations(),
     trips: initialTrips(),
     plans: initialPlans(),
     calendar: { linked: true, googleEmail: 'minji@gmail.com', defaultCalendarId: 'cal-trip' },
     calendarJobs: new Map(),
     nextId: 1000,
+    verifyAttempts: 0,
   }
 }
 

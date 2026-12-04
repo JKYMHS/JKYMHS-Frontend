@@ -1,7 +1,7 @@
 import type { ChildAgeGroup, Companion, MoveModeCode, Origin } from '@/features/recommend/api/types'
 import type { CursorPage, HourMinute, IsoDate, IsoDateTime } from '@/shared/api'
 
-/** 백엔드 trip DTO (develop 2a723ef) · FUNC-004, 003-09 */
+/** 백엔드 trip DTO (develop 868b41b) · FUNC-004, 003-09 */
 export type TripFilter = 'all' | 'upcoming' | 'past' | 'unconfirmed'
 export type TripSyncState = 'synced' | 'changed' | 'none'
 export type CalendarState = 'new' | 'changed' | 'synced' | 'failed'

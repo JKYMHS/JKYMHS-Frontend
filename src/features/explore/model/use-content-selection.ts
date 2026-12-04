@@ -1,32 +1,43 @@
 import { useState } from 'react'
+import { useCompareStore } from '@/features/compare'
+import { useLikeToggle } from '../api/queries'
+import type { ContentItem } from './types'
 
-type Defaults = {
-  selectedId?: string
-  hoverId?: string
-  compareIds?: string[]
-  likedIds?: string[]
-}
-
-/** 표·지도에서 공유하는 선택 상태: 선택한 행, 마우스 올린 행, 비교 목록, 찜 (PRD 6.1 표 + 지도) */
-export function useContentSelection(defaults: Defaults) {
-  const [selectedId, setSelectedId] = useState(defaults.selectedId)
-  const [hoverId, setHoverId] = useState(defaults.hoverId)
-  const [compareIds, setCompareIds] = useState(defaults.compareIds ?? [])
-  const [likedIds, setLikedIds] = useState(defaults.likedIds ?? [])
-
-  const toggle = (list: string[], id: string) =>
-    list.includes(id) ? list.filter((v) => v !== id) : [...list, id]
+/**
+ * 표·지도에서 공유하는 선택 상태 (PRD 6.1 표 + 지도)
+ * - 선택한 행, 마우스 올린 행: 화면 안
+ * - 비교 목록: 브라우저 저장 (useCompareStore)
+ * - 찜: 서버 (useLikeToggle, 낙관적 업데이트)
+ */
+export function useContentSelection({
+  items,
+  selectedId: initialSelected,
+}: {
+  items: ContentItem[]
+  selectedId?: number
+}) {
+  const [selectedId, setSelectedId] = useState(initialSelected)
+  const [hoverId, setHoverId] = useState<number>()
+  const compareIds = useCompareStore((s) => s.ids)
+  const toggleCompare = useCompareStore((s) => s.toggle)
+  const removeCompare = useCompareStore((s) => s.remove)
+  const like = useLikeToggle()
 
   return {
     selectedId,
     hoverId,
     compareIds,
-    likedIds,
+    likedIds: items.filter(like.isLiked).map((item) => item.id),
     select: setSelectedId,
     hover: setHoverId,
-    toggleCompare: (id: string) => setCompareIds((list) => toggle(list, id)),
-    removeCompare: (id: string) => setCompareIds((list) => list.filter((v) => v !== id)),
-    toggleLike: (id: string) => setLikedIds((list) => toggle(list, id)),
+    toggleCompare,
+    removeCompare,
+    toggleLike: (id: number) => {
+      const item = items.find((i) => i.id === id)
+      if (item) like.toggle(item)
+    },
+    likeError: like.error,
+    clearLikeError: like.clearError,
   }
 }
 

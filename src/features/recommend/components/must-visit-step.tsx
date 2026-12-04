@@ -6,28 +6,31 @@ import type { MustVisitPlace } from '../model/types'
 
 /** 07-5 꼭 포함할 장소 (최대 10곳, PRD 8.1) */
 export function MustVisitStep({
+  picked,
   candidates,
-  searchPool,
+  searchResults,
+  query,
+  onQueryChange,
   selectedIds,
   limit,
   onChange,
 }: {
+  /** 담은 곳 (selectedIds 순서) */
+  picked: MustVisitPlace[]
+  /** 찜한 곳에서 고르기 */
   candidates: MustVisitPlace[]
-  /** "장소 이름으로 추가"에서 찾는 곳 (찜하지 않은 곳 포함) */
-  searchPool: MustVisitPlace[]
-  selectedIds: string[]
+  /** "장소 이름으로 추가" 검색 결과 (찜하지 않은 곳 포함) */
+  searchResults: MustVisitPlace[]
+  query: string
+  onQueryChange: (q: string) => void
+  selectedIds: number[]
   limit: number
-  onChange: (ids: string[]) => void
+  onChange: (ids: number[]) => void
 }) {
-  const [query, setQuery] = useState('')
   // 한도를 넘겨 담으려 한 적이 있으면 안내한다. 빼서 자리가 나면 사라진다
   const [triedOver, setTriedOver] = useState(false)
   const q = query.trim()
-  const all = [...candidates, ...searchPool.filter((p) => !candidates.some((c) => c.id === p.id))]
-  const picked = selectedIds.flatMap((id) => all.find((c) => c.id === id) ?? [])
-  const rest = (
-    q ? all.filter((c) => c.name.includes(q) || c.meta.includes(q)) : candidates
-  ).filter((c) => !selectedIds.includes(c.id))
+  const rest = (q ? searchResults : candidates).filter((c) => !selectedIds.includes(c.id))
   const full = selectedIds.length >= limit
 
   return (
@@ -37,7 +40,7 @@ export function MustVisitStep({
           <span className="text-[15px] font-bold">
             담은 곳{' '}
             <span className="font-mono text-[13px] font-semibold text-sky-text">
-              {picked.length}/{limit}
+              {selectedIds.length}/{limit}
             </span>
           </span>
           <span className="text-[13px] text-sub">탐색에서 비교하던 곳을 가져왔어요</span>
@@ -85,7 +88,7 @@ export function MustVisitStep({
           <SearchMark />
           <input
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => onQueryChange(e.target.value)}
             aria-label="장소 이름으로 추가"
             placeholder="장소 이름으로 추가"
             className="flex-1 bg-transparent text-[15px] outline-none placeholder:text-muted"
@@ -94,8 +97,10 @@ export function MustVisitStep({
         <span className="pt-1 text-[13px] font-bold text-sub">
           {q ? '검색 결과' : '찜한 곳에서 고르기'}
         </span>
-        {q && rest.length === 0 && (
-          <span className="px-3 py-2 text-sm text-sub">&quot;{q}&quot;에 맞는 장소가 없어요</span>
+        {rest.length === 0 && (
+          <span className="px-3 py-2 text-sm text-sub">
+            {q ? `"${q}"에 맞는 장소가 없어요` : '찜한 곳이 없어요. 이름으로 찾아 담아 보세요'}
+          </span>
         )}
         {rest.map((p) => (
           <label
@@ -108,7 +113,7 @@ export function MustVisitStep({
               onCheckedChange={() => {
                 if (full) return setTriedOver(true)
                 onChange([...selectedIds, p.id])
-                setQuery('')
+                onQueryChange('')
               }}
               label={`${p.name} 담기`}
             />

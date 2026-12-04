@@ -1,7 +1,9 @@
 import { ChevronDown } from 'lucide-react'
 import { useState } from 'react'
 import { tripLengthLabel } from '@/shared/lib/date'
-import { Button, Chip, Modal, SearchMark, TextField } from '@/shared/ui'
+import type { Companion } from '@/features/recommend/api/types'
+import { Button, Chip, Modal, SearchMark, TextField, WarningText } from '@/shared/ui'
+import type { TripCreateRequest } from '../api/types'
 
 const NAME_MAX = 30
 
@@ -12,20 +14,26 @@ export function NewTripModal({
   regions,
   companions,
   onCreate,
+  error,
+  pending = false,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
-  regions: string[]
-  companions: string[]
-  onCreate: () => void
+  /** "서울 · 중구" 같은 지역 선택지 (REGION_LIST) */
+  regions: { id: number; label: string }[]
+  companions: { code: Companion; label: string }[]
+  onCreate: (body: TripCreateRequest) => void
+  error?: string
+  pending?: boolean
 }) {
   const [name, setName] = useState('')
   const [start, setStart] = useState('')
   const [end, setEnd] = useState('')
-  const [region, setRegion] = useState(regions[0])
-  const [companion, setCompanion] = useState<string>()
+  const [region, setRegion] = useState<number>()
+  const regionId = region ?? regions[0]?.id
+  const [companion, setCompanion] = useState<Companion>()
   const rangeOk = Boolean(start && end && end >= start)
-  const ok = name.trim().length > 0 && rangeOk && Boolean(companion)
+  const ok = name.trim().length > 0 && rangeOk && Boolean(companion) && regionId !== undefined
 
   return (
     <Modal
@@ -81,12 +89,15 @@ export function NewTripModal({
           <span className="text-sm font-semibold">지역</span>
           <span className="relative">
             <select
-              value={region}
-              onChange={(e) => setRegion(e.target.value)}
+              aria-label="지역"
+              value={regionId}
+              onChange={(e) => setRegion(Number(e.target.value))}
               className="h-12 w-full appearance-none rounded-[10px] border border-line px-3.5 text-[15px] outline-none focus:border-sky"
             >
               {regions.map((r) => (
-                <option key={r}>{r}</option>
+                <option key={r.id} value={r.id}>
+                  {r.label}
+                </option>
               ))}
             </select>
             <ChevronDown
@@ -113,16 +124,21 @@ export function NewTripModal({
         <div className="flex flex-wrap gap-2">
           {companions.map((c) => (
             <Chip
-              key={c}
-              selected={companion === c}
-              onClick={() => setCompanion(c)}
+              key={c.code}
+              selected={companion === c.code}
+              onClick={() => setCompanion(c.code)}
               className="px-3.5 py-2 text-sm"
             >
-              {c}
+              {c.label}
             </Chip>
           ))}
         </div>
       </div>
+      {error && (
+        <p role="alert">
+          <WarningText>{error}</WarningText>
+        </p>
+      )}
       <div className="flex justify-end gap-2 pt-1">
         <Button
           variant="secondary"
@@ -132,7 +148,21 @@ export function NewTripModal({
         >
           취소
         </Button>
-        <Button size="lg" className="h-[46px] px-[22px]" disabled={!ok} onClick={onCreate}>
+        <Button
+          size="lg"
+          className="h-[46px] px-[22px]"
+          disabled={!ok || pending}
+          onClick={() =>
+            ok &&
+            onCreate({
+              title: name.trim(),
+              startDate: start,
+              endDate: end,
+              regionIds: [regionId!],
+              companion: companion!,
+            })
+          }
+        >
           만들기
         </Button>
       </div>

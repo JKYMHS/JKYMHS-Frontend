@@ -1,17 +1,15 @@
 import { Link } from 'react-router'
-import { ExploreMarker, MapCanvas, MapPin } from '@/shared/map'
+import { ExploreMarker, GeoMap, GeoPin, type GeoBounds } from '@/shared/map'
 import { DdayBadge, OpenStatusChip, StatusChip } from '@/shared/ui'
 import type { ContentItem } from '../model/types'
 import type { ContentSelection } from '../model/use-content-selection'
 
 function SelectedCard({
   item,
-  note,
   compared,
   onToggleCompare,
 }: {
   item: ContentItem
-  note?: string
   compared: boolean
   onToggleCompare: () => void
 }) {
@@ -38,7 +36,7 @@ function SelectedCard({
               {item.region} · <span className="font-mono text-xs">{item.period}</span>
             </>
           ) : (
-            (note ?? item.region)
+            item.region
           )}
         </span>
         <div className="mt-2 flex gap-2">
@@ -61,23 +59,24 @@ function SelectedCard({
   )
 }
 
-/** 탐색·찜 지도: 번호 마커 + 선택한 곳 카드 */
+/** 탐색·찜 지도: 번호 마커 + 선택한 곳 카드. 위경도로 그린다 (TRD 9장) */
 export function ContentMap({
   items,
   selection,
   showCard = true,
-  selectedNote,
   road = false,
+  onBoundsChange,
 }: {
   items: ContentItem[]
   selection: ContentSelection
   showCard?: boolean
-  selectedNote?: string
   road?: boolean
+  /** "이 지역에서 다시 찾기"에 쓸 현재 지도 범위 */
+  onBoundsChange?: (bounds: GeoBounds) => void
 }) {
   const selected = items.find((item) => item.id === selection.selectedId)
   return (
-    <MapCanvas road={road}>
+    <GeoMap fit={items.map((item) => item.position)} road={road} onBoundsChange={onBoundsChange}>
       {items.map((item, i) => {
         const state =
           item.id === selection.selectedId
@@ -90,7 +89,7 @@ export function ContentMap({
         return (
           <ExploreMarker
             key={item.id}
-            point={item.point}
+            position={item.position}
             n={i + 1}
             state={state}
             dimmed={dimmed}
@@ -101,15 +100,14 @@ export function ContentMap({
         )
       })}
       {showCard && selected && (
-        <MapPin point={selected.point} anchor="bottom" z={20} className="-mt-[54px]">
+        <GeoPin position={selected.position} anchor="bottom" z={20} className="-mt-[54px]">
           <SelectedCard
             item={selected}
-            note={selectedNote}
             compared={selection.compareIds.includes(selected.id)}
             onToggleCompare={() => selection.toggleCompare(selected.id)}
           />
-        </MapPin>
+        </GeoPin>
       )}
-    </MapCanvas>
+    </GeoMap>
   )
 }
