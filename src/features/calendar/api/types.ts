@@ -1,7 +1,7 @@
 import type { CalendarState, TripSyncState } from '@/features/trip/api/types'
 import type { HourMinute, IsoDate, IsoDateTime } from '@/shared/api'
 
-/** 백엔드 calendar DTO (develop 2a723ef) · FUNC-005 */
+/** 백엔드 calendar DTO (develop 868b41b) · FUNC-005 */
 export type CalendarJobType =
   'UPLOAD' | 'BULK_UPLOAD' | 'SYNC' | 'MOVE' | 'DELETE_EVENTS' | 'DELETE_ALL'
 export type CalendarJobStatus = 'PENDING' | 'RUNNING' | 'DONE' | 'PARTIAL_FAILED' | 'FAILED'

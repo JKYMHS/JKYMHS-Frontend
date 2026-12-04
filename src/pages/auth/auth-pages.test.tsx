@@ -76,7 +76,7 @@ describe('회원가입 1단계 (A-1) · FUNC-001-07 · AUTH_EMAIL_SEND', () => {
 })
 
 describe('회원가입 전체 · FUNC-001-05~07 · AUTH_EMAIL_VERIFY, AUTH_SIGNUP', () => {
-  it('코드를 확인하고 약관에 동의하면 가입되고 온보딩으로 간다. 위치 동의는 따로 저장한다', async () => {
+  it('코드를 확인하고 약관에 동의하면 가입되고 온보딩으로 간다. 위치 동의도 함께 저장한다', async () => {
     useSignupStore.getState().set({ email: 'new@example.com', password: 'trip2026' })
     const { router } = renderRoute('/signup?step=2')
     await userEvent.type(await screen.findByLabelText('인증 코드 6자리'), '111111')

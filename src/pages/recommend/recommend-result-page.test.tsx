@@ -59,7 +59,7 @@ describe('추천 결과 (09) · FUNC-003-02~05, 10 · RECOMMEND_RESULT', () => {
     expect(screen.getAllByRole('button', { name: '바꾸기' })).toHaveLength(1)
   })
 
-  it('기본 추천 코스(FALLBACK)면 안내하고, 목업에서는 횟수 미차감도 알린다', async () => {
+  it('기본 추천 코스(FALLBACK)면 횟수가 차감되지 않았다고 안내한다', async () => {
     renderRoute(seedResult({ fallback: true }))
     const notice = await screen.findByRole('status')
     expect(notice).toHaveTextContent('기본 추천 코스예요')

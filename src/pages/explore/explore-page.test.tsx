@@ -106,7 +106,10 @@ describe('탐색 홈 (04) · FUNC-002-01~03, 08 · CONTENT_LIST', () => {
     const ids = [1, 2, 3, 4, 5, 6, 7, 8, 9, 101, 102]
     useCompareStore.setState({ ids })
     const { router } = renderRoute('/explore')
-    await userEvent.click(await screen.findByRole('button', { name: '이 장소들로 코스 추천' }))
+    // 비교 장소를 받기 전에는 눌리지 않는다
+    const recommend = await screen.findByRole('button', { name: '이 장소들로 코스 추천' })
+    await waitFor(() => expect(recommend).toBeEnabled())
+    await userEvent.click(recommend)
     await waitFor(() => expect(router.state.location.pathname).toBe('/recommend'))
     expect(router.state.location.state).toEqual({ mustVisitIds: ids.slice(0, 10) })
   })

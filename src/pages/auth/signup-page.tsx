@@ -8,7 +8,7 @@ import {
   useSignupStore,
 } from '@/features/auth'
 import { consentApi, termBodies, terms, type TermItem } from '@/features/consent'
-import { AppError, isReady, useSessionStore } from '@/shared/api'
+import { AppError, useSessionStore } from '@/shared/api'
 import { cn } from '@/shared/lib/cn'
 import { formatClock } from '@/shared/lib/time'
 import { useCountdown } from '@/shared/lib/use-countdown'
@@ -225,7 +225,7 @@ function EmailVerifyStep({
 
 /**
  * 3단계 약관 동의 (FUNC-001-05 · AUTH_SIGNUP, MEMBER_CONSENT_UPDATE)
- * - 이메일 가입: 가입 요청에 동의를 담는다. 위치 정보는 가입 본문에 없어 가입 직후 따로 저장한다 (TRD 7장)
+ * - 이메일 가입: 가입 요청에 동의를 담는다
  * - 구글 가입(SIGNED_UP): 계정은 이미 있어 동의만 저장한다
  */
 function TermsStep({ header, onPrev }: { header: ReactNode; onPrev: () => void }) {
@@ -260,17 +260,16 @@ function TermsStep({ header, onPrev }: { header: ReactNode; onPrev: () => void }
             privacy: agreedTo('PRIVACY'),
             behaviorData: agreedTo('BEHAVIOR_DATA'),
             emailNotification: agreedTo('EMAIL_NOTIFICATION'),
-            ...(isReady('signupLocationConsent') ? { location: agreedTo('LOCATION') } : {}),
+            location: agreedTo('LOCATION'),
           },
         })
         useSessionStore.getState().signIn(res.accessToken)
       }
-      const later = signup.google
-        ? terms.map((t) => ({ type: t.type, agreed: agreedTo(t.type) }))
-        : agreedTo('LOCATION') && !isReady('signupLocationConsent')
-          ? [{ type: 'LOCATION' as const, agreed: true }]
-          : []
-      if (later.length) await consentApi.update({ consents: later })
+      if (signup.google) {
+        await consentApi.update({
+          consents: terms.map((t) => ({ type: t.type, agreed: agreedTo(t.type) })),
+        })
+      }
       // 가입 값(비밀번호 포함)은 온보딩이 열리면 지운다. 여기서 지우면 이 화면이 1단계로 돌려보낸다
       navigate('/onboarding', { replace: true })
     } catch (e) {

@@ -96,7 +96,7 @@ export default function PlanEditPage() {
   return (
     <>
       <PlanEditor
-        key={plan.data.version}
+        key={`${plan.data.id}-${plan.data.version}`}
         trip={trip.data}
         plan={plan.data}
         onConflict={setConflict}
@@ -233,8 +233,9 @@ function PlanEditor({
               contentId: item.contentId,
               dayNumber: Number(d),
               sortOrder: i + 1,
-              startTime: fromMinutes(start),
-              endTime: fromMinutes(end),
+              // 자정을 넘긴 시각은 서버가 받지 못해 비운다
+              startTime: start < 1440 ? fromMinutes(start) : null,
+              endTime: end < 1440 ? fromMinutes(end) : null,
               stayMinutes: end - start,
               memo: item.memo ?? null,
             }

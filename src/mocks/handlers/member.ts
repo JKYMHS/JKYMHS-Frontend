@@ -72,6 +72,10 @@ export const memberHandlers = [
       )
     }
     body.consents.forEach((c) => (db.consents[c.type] = c.agreed))
-    return HttpResponse.json(consentBody())
+    // 백엔드처럼 바뀐 항목만 돌려준다
+    const changed = body.consents.map((c) => c.type)
+    return HttpResponse.json({
+      consents: consentBody().consents.filter((c) => changed.includes(c.type)),
+    })
   }),
 ]

@@ -154,7 +154,6 @@ export default function RecommendRequestPage() {
   useEffect(() => {
     if (!trip) return
     update({
-      targetTripId: trip.id,
       start: trip.startDate,
       end: trip.endDate,
       companion: trip.companion,
@@ -167,7 +166,9 @@ export default function RecommendRequestPage() {
     const origin = await locate()
     if (origin) update({ origin: { ...origin, current: true } })
   }
-  const goTo = (n: number) => setParams({ step: String(n) })
+  // 어느 여행에 추가할지(tripId)는 단계를 옮겨도 남긴다
+  const goTo = (n: number) =>
+    setParams({ step: String(n), ...(tripId ? { tripId: String(tripId) } : {}) })
 
   const region = regions.find((r) => r.id === draft.regionId)
   const districts = region?.children ?? []
@@ -199,7 +200,7 @@ export default function RecommendRequestPage() {
         childAgeGroup: next.companion === 'kids' ? next.childAgeGroup : undefined,
         indoor: next.indoor,
         requiredContentIds: next.mustVisitIds,
-        targetTripId: next.targetTripId,
+        targetTripId: tripId,
         ...(next.allowOverPace && isReady('overPace') ? { allowOverPace: true } : {}),
       })
       navigate(`/recommend/${res.requestId}`, { state: { draft: next } })

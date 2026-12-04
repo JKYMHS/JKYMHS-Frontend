@@ -37,7 +37,8 @@ export default function AccountPage() {
   const updateConsent = useMutation({
     mutationFn: ({ type, on }: { type: ConsentType; on: boolean }) =>
       consentApi.update({ consents: [{ type, agreed: on }] }),
-    onSuccess: (res) => client.setQueryData(['consents'], res),
+    // 응답에는 바뀐 항목만 있어서 전체를 다시 받는다
+    onSuccess: () => client.invalidateQueries({ queryKey: ['consents'] }),
     onError,
   })
   const rename = useMutation({

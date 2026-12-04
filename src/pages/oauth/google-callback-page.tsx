@@ -38,9 +38,13 @@ export default function GoogleCallbackPage() {
     }
     const back = safeReturnTo(saved.returnTo)
     if (params.get('error') || !code) {
-      navigate(saved.purpose === 'calendar' || saved.purpose === 'link' ? '/my/account' : back, {
-        replace: true,
-      })
+      const cancelled = {
+        login: back,
+        link: '/my/account',
+        withdraw: '/my/account',
+        calendar: '/my/calendar',
+      }
+      navigate(cancelled[saved.purpose], { replace: true })
       return
     }
     const redirectUri = redirectUriOf(saved.purpose)
@@ -60,7 +64,7 @@ export default function GoogleCallbackPage() {
       memberApi
         .withdraw({ googleCode: code, redirectUri })
         .then(() => {
-          useSessionStore.getState().signOut({ leaving: true })
+          useSessionStore.getState().signOut()
           client.clear()
           navigate('/', { replace: true })
         })

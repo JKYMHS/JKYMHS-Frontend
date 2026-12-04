@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router'
 import { placeApi } from '@/features/place'
 import {
@@ -25,7 +25,7 @@ import {
   type CourseStop,
   type SaveTarget,
 } from '@/features/trip'
-import { AppError, isReady } from '@/shared/api'
+import { AppError } from '@/shared/api'
 import { formatMonthDay, tripLengthLabel } from '@/shared/lib/date'
 import { appToday } from '@/shared/lib/today'
 import { GeoPin, MapPanel, RouteLegend } from '@/shared/map'
@@ -49,6 +49,13 @@ export default function RecommendResultPage() {
   const status = useRecommendation(requestId)
   const draft = useRecommendDraftStore((s) => s.draft)
   const data = status.data
+
+  // 끝나야 차감 여부가 정해진다 (FALLBACK·실패는 차감하지 않음)
+  const client = useQueryClient()
+  const finished = data !== undefined && data.status !== 'PENDING'
+  useEffect(() => {
+    if (finished) void client.invalidateQueries({ queryKey: recommendKeys.quota })
+  }, [finished, requestId, client])
 
   if (status.isError) {
     return (
@@ -249,10 +256,7 @@ function ResultView({ result }: { result: RecommendationResult }) {
                 className="mx-3 mb-2 flex flex-col gap-0.5 rounded-[10px] bg-sky-soft px-3.5 py-2.5 text-[13px]"
               >
                 <span className="font-semibold text-sky-text">기본 추천 코스예요</span>
-                {/* 합의 정책(2026-11-24). 서버가 반영하기 전에는 차감 여부를 말하지 않는다 */}
-                {isReady('fallbackNoCharge') && (
-                  <span className="text-sub">추천 횟수는 차감되지 않았어요</span>
-                )}
+                <span className="text-sub">추천 횟수는 차감되지 않았어요</span>
               </div>
             )}
             {result.indoorShortage && (

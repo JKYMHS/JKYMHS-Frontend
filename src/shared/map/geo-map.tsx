@@ -57,7 +57,15 @@ function StaticGeoMap({ fit, river, road, onBoundsChange, children, className }:
   }, [bounds])
 
   useEffect(() => {
-    onBoundsChange?.(bounds)
+    // 화면에 보이는 범위는 여백(14%)까지다
+    const lat = ((bounds.neLat - bounds.swLat) * 14) / 72
+    const lng = ((bounds.neLng - bounds.swLng) * 14) / 72
+    onBoundsChange?.({
+      swLat: bounds.swLat - lat,
+      swLng: bounds.swLng - lng,
+      neLat: bounds.neLat + lat,
+      neLng: bounds.neLng + lng,
+    })
   }, [bounds]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (

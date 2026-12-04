@@ -1,7 +1,7 @@
 import type { IoCode } from '@/features/explore/api/types'
 import type { HourMinute, IsoDate, IsoDateTime } from '@/shared/api'
 
-/** 백엔드 recommendation·place·route DTO (develop 2a723ef) */
+/** 백엔드 recommendation·place·route DTO (develop 868b41b) */
 export type Companion = 'alone' | 'couple' | 'friends' | 'kids' | 'parents'
 export type ChildAgeGroup = 'INFANT' | 'ELEMENTARY' | 'TEEN'
 export type MoveModeCode = 'walk' | 'transit' | 'taxi'

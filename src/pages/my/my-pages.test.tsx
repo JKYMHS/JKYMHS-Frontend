@@ -15,6 +15,8 @@ describe('마이페이지 계정 (C-1) · FUNC-001-15 · MEMBER_CONSENT_*', () =
     await userEvent.click(within(dialog).getByRole('button', { name: '끄고 삭제하기' }))
     await waitFor(() => expect(toggle).not.toBeChecked())
     expect(db.consents.BEHAVIOR_DATA).toBe(false)
+    // 다른 동의는 그대로다
+    expect(screen.getByRole('switch', { name: '위치 정보 이용' })).toBeChecked()
   })
 
   it('구글 연결을 해제한다 (MEMBER_GOOGLE_UNLINK)', async () => {
@@ -140,5 +142,8 @@ describe('사이드 메뉴 (C-4, C-5) · AUTH_LOGOUT, MEMBER_WITHDRAW', () => {
     await userEvent.click(screen.getByRole('button', { name: '탈퇴하기' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/'))
     expect(useSessionStore.getState().status).toBe('guest')
+    // 탈퇴한 뒤 로그인 필요 화면에 가면 빈 화면이 아니라 로그인으로 간다
+    await router.navigate('/trips')
+    await waitFor(() => expect(router.state.location.pathname).toBe('/login'))
   })
 })

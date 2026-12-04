@@ -352,14 +352,14 @@ FE 입력 검증도 아래 규칙을 똑같이 따릅니다.
 
 ### 8.2 에러 코드와 FE 처리
 
-코드와 HTTP 상태는 백엔드 `ErrorCode`(develop `2a723ef`) 기준입니다. FE는 `code`로 분기하고, 안내 문구는 서버 `message`를 그대로 씁니다(노션 API 명세서 문구).
+코드와 HTTP 상태는 백엔드 `ErrorCode`(develop `868b41b`) 기준입니다. FE는 `code`로 분기하고, 안내 문구는 서버 `message`를 그대로 씁니다(노션 API 명세서 문구).
 
 | HTTP | 코드 | 상황 | FE 처리 |
 |---|---|---|---|
 | 400 | `INVALID_INPUT` | 형식·길이 위반 | 입력란 아래에 `message` 안내 |
 | 400 | `VERIFICATION_CODE_MISMATCH` | 인증코드 불일치 | 남은 입력 횟수 표시 |
 | 400 | `INVALID_CURSOR` | 잘못된 커서 | 첫 페이지 다시 조회 |
-| 400 | `SCHEDULE_LIMIT_EXCEEDED` | 일정안당 장소 30개, 기간, 꼭 포함 10개 초과(서버는 아직 5개) | 제한 안내 (사전 검증으로 대부분 막음) |
+| 400 | `SCHEDULE_LIMIT_EXCEEDED` | 일정안당 장소 30개, 기간, 꼭 포함 10개 초과 | 제한 안내 (사전 검증으로 대부분 막음) |
 | 400 | `REQUIRED_CONSENT_CANNOT_REVOKE` | 필수 동의 철회 | 탈퇴 안내 |
 | 400 | `PLAN_NOT_CONFIRMED` | 확정 일정안이 없는 여행의 캘린더 업로드 | 일정안 확정 안내 |
 | 400 | `CALENDAR_PERMISSION_DENIED` | 구글 동의 화면에서 캘린더 권한을 빼고 허용 | 권한을 모두 허용하라고 안내 |

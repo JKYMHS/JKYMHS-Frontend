@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { Navigate, Outlet, useLocation } from 'react-router'
 import { useSessionStore } from '@/shared/api'
 import { loginPath } from '../model/return-to'
@@ -10,6 +11,8 @@ export function RequireAuth() {
   const status = useSessionStore((s) => s.status)
   const leaving = useSessionStore((s) => s.leaving)
   const { pathname, search } = useLocation()
+  // 옮겨 간 뒤에는 보통 비로그인이다. 그대로 두면 다음에 들어올 때 빈 화면이 된다
+  useEffect(() => () => useSessionStore.setState({ leaving: false }), [])
   if (status === 'guest' && leaving) return null
   if (status === 'guest') return <Navigate to={loginPath(pathname + search)} replace />
   return <Outlet />

@@ -105,4 +105,12 @@ describe('여행 상세 (11-2) · FUNC-004-04, 05, 08 · TRIP_DETAIL, PLAN_*', (
       'true',
     )
   })
+
+  it('여행을 복제한다 (TRIP_COPY)', async () => {
+    renderRoute(PATH)
+    await userEvent.click(await screen.findByRole('button', { name: '여행 메뉴' }))
+    await userEvent.click(await screen.findByRole('menuitem', { name: '여행 복제' }))
+    expect(await screen.findByRole('status')).toHaveTextContent('사본" 여행을 만들었어요')
+    expect(db.trips.at(-1)?.title).toBe('고궁과 정동 야행 사본')
+  })
 })

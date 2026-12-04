@@ -220,6 +220,25 @@ export const tripHandlers = [
     db.plans = db.plans.filter((p) => p.tripId !== Number(params.tripId))
     return new HttpResponse(null, { status: 204 })
   }),
+  http.post('/api/trips/:tripId/copy', ({ request, params }) => {
+    const denied = requireAuth(request)
+    if (denied) return denied
+    const t = findTrip(params.tripId)
+    if (!t) return notFound()
+    const id = nextId()
+    const plans = plansOf(t.id).map((p) => ({ ...structuredClone(p), id: nextId(), tripId: id }))
+    const confirmed = plansOf(t.id).findIndex((p) => p.id === t.confirmedPlanId)
+    db.plans.push(...plans)
+    db.trips.push({
+      ...structuredClone(t),
+      id,
+      title: `${t.title} 사본`,
+      confirmedPlanId: plans[confirmed]?.id ?? null,
+      calendar: null,
+      sync: 'none',
+    })
+    return HttpResponse.json({ id }, { status: 201 })
+  }),
   http.put('/api/trips/:tripId/confirmed-plan', async ({ request, params }) => {
     const denied = requireAuth(request)
     if (denied) return denied

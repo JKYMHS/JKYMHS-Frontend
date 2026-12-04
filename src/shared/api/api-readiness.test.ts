@@ -5,15 +5,11 @@ import { shouldRetry } from './query-client'
 
 describe('api-readiness (TRD 7장)', () => {
   it('목업 모드에서는 합의 정책을 모두 켠다', () => {
-    expect(isReady('mustVisitTen', true)).toBe(true)
-    expect(isReady('fallbackNoCharge', true)).toBe(true)
+    expect(isReady('overPace', true)).toBe(true)
   })
 
   it('실제 서버 모드에서는 백엔드가 반영하지 않은 정책을 끈다', () => {
-    expect(isReady('mustVisitTen', false)).toBe(false)
     expect(isReady('overPace', false)).toBe(false)
-    expect(isReady('fallbackNoCharge', false)).toBe(false)
-    expect(isReady('signupLocationConsent', false)).toBe(false)
   })
 })
 

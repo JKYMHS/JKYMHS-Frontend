@@ -53,7 +53,7 @@ export const authHandlers = [
     db.password = body.password
     db.consents = {
       ...db.consents,
-      LOCATION: body.consents.location ?? false,
+      LOCATION: body.consents.location,
       BEHAVIOR_DATA: body.consents.behaviorData,
       EMAIL_NOTIFICATION: body.consents.emailNotification,
     }

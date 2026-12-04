@@ -80,7 +80,10 @@ describe('마이페이지 — 찜한 곳 (06, 06-2) · FUNC-002-06, 08', () => {
   it('코스 추천을 누르면 비교 장소를 꼭 포함할 장소로 넘긴다', async () => {
     useCompareStore.setState({ ids: [3, 4] })
     const { router } = renderRoute('/my/likes')
-    await userEvent.click(await screen.findByRole('button', { name: '코스 추천' }))
+    // 비교 장소를 받기 전에는 눌리지 않는다
+    const recommend = await screen.findByRole('button', { name: '코스 추천' })
+    await waitFor(() => expect(recommend).toBeEnabled())
+    await userEvent.click(recommend)
     await waitFor(() => expect(router.state.location.pathname).toBe('/recommend'))
     expect(router.state.location.state).toEqual({ mustVisitIds: [3, 4] })
   })

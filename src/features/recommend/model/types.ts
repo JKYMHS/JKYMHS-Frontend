@@ -40,6 +40,4 @@ export type RecommendDraft = {
   mustVisitIds: number[]
   /** true면 페이스 상한을 무시하고 꼭 포함할 장소를 모두 넣는다 (PRD 003-01 [이대로 짜기]) */
   allowOverPace: boolean
-  /** 여행 상세 "AI로 추천받기"로 들어오면 그 여행 (같은 여행의 새 일정안으로 저장) */
-  targetTripId?: number
 }
