@@ -1,7 +1,7 @@
-import { Lock } from 'lucide-react'
+import { Lock, UserRound } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { LoginRequiredModal, useSession, type LoginGateReason } from '@/features/auth'
+import { LoginRequiredModal, useMe, useSession, type LoginGateReason } from '@/features/auth'
 import { cn } from '@/shared/lib/cn'
 import { Button, Logo } from '@/shared/ui'
 import { HeaderSearch } from './header-search'
@@ -56,14 +56,7 @@ export function GlobalHeader() {
         })}
       </nav>
       {isLoggedIn ? (
-        <Link
-          to="/my/likes"
-          aria-label="마이페이지"
-          className={cn(
-            'size-[34px] shrink-0 rounded-full',
-            pathname.startsWith('/my') ? 'bg-sky ring-2 ring-white ring-offset-0' : 'bg-map',
-          )}
-        />
+        <ProfileLink active={pathname.startsWith('/my')} />
       ) : (
         <div className="-ml-5 flex gap-2">
           <Button asChild variant="secondary" size="sm" className="h-[38px] px-3.5">
@@ -82,5 +75,27 @@ export function GlobalHeader() {
         />
       )}
     </header>
+  )
+}
+
+/** 프로필 버튼: 닉네임 첫 글자. 내 정보를 불러오기 전에는 사람 모양 */
+function ProfileLink({ active }: { active: boolean }) {
+  const nickname = useMe().data?.nickname.trim()
+  return (
+    <Link
+      to="/my/likes"
+      aria-label="마이페이지"
+      title={nickname}
+      className={cn(
+        'flex size-[34px] shrink-0 items-center justify-center rounded-full text-sm font-bold',
+        active ? 'bg-sky text-white' : 'bg-sky-soft text-sky-text hover:bg-[#DDF0FD]',
+      )}
+    >
+      {nickname ? (
+        <span aria-hidden>{[...nickname][0]?.toUpperCase()}</span>
+      ) : (
+        <UserRound aria-hidden size={18} />
+      )}
+    </Link>
   )
 }

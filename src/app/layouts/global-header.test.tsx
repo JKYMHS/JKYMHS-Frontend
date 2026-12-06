@@ -1,4 +1,4 @@
-import { screen, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderRoute } from '@/test/render-route'
 
@@ -10,6 +10,12 @@ describe('GlobalHeader', () => {
       '/my/likes',
     )
     expect(screen.getByRole('link', { name: '내 여행' })).toHaveAttribute('aria-current', 'page')
+  })
+
+  it('프로필 버튼에 닉네임 첫 글자를 보인다', async () => {
+    renderRoute('/explore')
+    const profile = await screen.findByRole('link', { name: '마이페이지' })
+    await waitFor(() => expect(profile).toHaveTextContent(/^\S$/))
   })
 
   it('찜은 상단 메뉴가 아니라 마이페이지 안에 있다', async () => {
