@@ -219,6 +219,31 @@ describe('추천 요청 보내기 · 일정 용량 초과 확인 (PRD 003-01)', 
     expect(lastRequest()).toMatchObject({ endDate: '2026-10-25', allowOverPace: true })
   })
 
+  it('FE 계산은 통과해도 서버가 용량 초과(아이 동반 보정)로 거절하면 같은 모달을 띄운다 (PACE_CAPACITY_EXCEEDED)', async () => {
+    // 알차게 하루 5곳이지만 아이 동반이면 서버는 4곳으로 본다: 1박 2일 × 4 = 8곳
+    seed({ companion: 'kids', childAgeGroup: 'ELEMENTARY', mustVisitIds: PLACE_IDS.slice(0, 9) })
+    const { router } = renderRoute('/recommend?step=5')
+    await screen.findByRole('button', { name: '정동야행 빼기' })
+    const before = db.recommendations.size
+    await userEvent.click(screen.getByRole('button', { name: '코스 추천받기' }))
+    expect(await screen.findByRole('dialog', { name: '다음 날로 넘길까요?' })).toBeInTheDocument()
+    expect(db.recommendations.size).toBe(before)
+
+    await userEvent.click(screen.getByRole('button', { name: '이대로 짜기' }))
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/recommend\/\d+$/))
+    expect(lastRequest()).toMatchObject({ allowOverPace: true })
+  })
+
+  it('서버가 거절한 뒤 [하루 늘리기]는 늘어난 기간으로 다시 요청한다', async () => {
+    seed({ companion: 'kids', childAgeGroup: 'ELEMENTARY', mustVisitIds: PLACE_IDS.slice(0, 9) })
+    const { router } = renderRoute('/recommend?step=5')
+    await screen.findByRole('button', { name: '정동야행 빼기' })
+    await userEvent.click(screen.getByRole('button', { name: '코스 추천받기' }))
+    await userEvent.click(await screen.findByRole('button', { name: '하루 늘리기' }))
+    await waitFor(() => expect(router.state.location.pathname).toMatch(/^\/recommend\/\d+$/))
+    expect(lastRequest()).toMatchObject({ endDate: '2026-10-26' })
+  })
+
   it('하루 횟수를 다 썼으면 서버 안내를 보여 준다 (AI_DAILY_LIMIT_EXCEEDED)', async () => {
     db.quota.used = 9
     seed()

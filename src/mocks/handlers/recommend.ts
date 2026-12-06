@@ -18,7 +18,22 @@ const FAIL_HINT = '[fail]'
 
 const left = () => db.quota.total - db.quota.used
 
+/** 백엔드처럼 하루 최대 장소 수: 여유롭게 3, 알차게 5, 아이 동반이면 하나 줄인다 */
+function maxPerDay(companion: RecommendationCreateRequest['companion']) {
+  const max = db.preferences?.pace === 'packed' ? 5 : 3
+  return companion === 'kids' ? max - 1 : max
+}
+
 function accept(body: RecommendationCreateRequest, previousId: number | null) {
+  const required = new Set(body.requiredContentIds ?? []).size
+  const days = Math.round((Date.parse(body.endDate) - Date.parse(body.startDate)) / 86400000) + 1
+  if (!body.allowOverPace && required > days * maxPerDay(body.companion)) {
+    return fail(
+      422,
+      'PACE_CAPACITY_EXCEEDED',
+      '꼭 포함할 장소가 여행 기간에 넣을 수 있는 수보다 많습니다.',
+    )
+  }
   if (left() <= 0) {
     return fail(429, 'AI_DAILY_LIMIT_EXCEEDED', '오늘 추천 횟수(10회)를 모두 사용했습니다.')
   }

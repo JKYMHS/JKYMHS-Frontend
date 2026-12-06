@@ -254,7 +254,7 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 | 비교 담기 (002-08) | `GET /api/contents/lookup?ids=` | 연결 | 브라우저에 저장한 id로 최신 정보 조회(최대 50개), `missingIds`는 목록에서 뺀다 |
 | 출발지 검색·현재 위치 (003-01) | `GET /api/places/search`, `/api/places/reverse-geocode` | 연결 | |
 | 남은 추천 횟수 (003-01) | `GET /api/recommendations/quota` | 연결 | `defaults`(동행·시작 시간)도 준다 |
-| 추천 요청 (003-01) | `POST /api/recommendations` | 부분 | 연결: 지역, 시·군·구 복수(`districtIds`), 기간, 시작 시간, 출발지 좌표, 동행·아이 나이, 실내 위주, 꼭 포함할 장소(`requiredContentIds`), `targetTripId`. 꼭 포함할 장소는 최대 10개. **서버에 아직 없는 합의 정책(2026-11-24):** `allowOverPace`와 용량 초과 에러. 용량 확인 모달은 FE 계산으로 띄운다 |
+| 추천 요청 (003-01) | `POST /api/recommendations` | 연결 | 연결: 지역, 시·군·구 복수(`districtIds`), 기간, 시작 시간, 출발지 좌표, 동행·아이 나이, 실내 위주, 꼭 포함할 장소(`requiredContentIds`), `targetTripId`. 꼭 포함할 장소 최대 10개, `allowOverPace`. 용량을 넘으면 422 `PACE_CAPACITY_EXCEEDED` → 5단계 확인 모달 (FE도 미리 계산하지만 아이 동반 보정은 서버만 한다) |
 | 추천 결과·다시 추천·저장 (003-02, 05, 004-07) | `GET /api/recommendations/{id}`, `POST /{id}/retry`, `POST /{id}/save` | 연결 | 결과는 코스 3개. FALLBACK은 횟수를 차감하지 않는다 |
 | 경로 다시 계산 (003-03) | `POST /api/routes` | 연결 | 서버의 수단 선택 기준(대중교통이 택시의 1.5배 이하면 대중교통)이 합의(대중교통 경로가 없을 때만 택시)와 다름 — FE 영향 없음 |
 | 내 여행 (004-01, 03~05, 08) | `GET`·`POST /api/trips`, `GET /targets`, `GET`·`PATCH`·`DELETE /{tripId}`, `POST /{tripId}/copy`, `PUT /{tripId}/confirmed-plan` | 연결 | 목록 `filter`: all·upcoming·past·unconfirmed |
@@ -379,6 +379,6 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 
 | # | 내용 | 담당 |
 |---|---|---|
-| 1 | AI 파트 합의 정책(2026-11-24) 반영: `allowOverPace`와 일정 용량 검사·에러 코드·응답 필드, 이동 수단 기준(대중교통 경로가 없을 때만 택시), 추천 결과 DB 24시간 보관(지금은 Redis 24시간) | 백엔드 |
+| 1 | AI 파트 합의 정책(2026-11-24) 반영: 이동 수단 기준(대중교통 경로가 없을 때만 택시), 추천 결과 DB 24시간 보관(지금은 Redis 24시간) | 백엔드 |
 | 2 | 구글 신규 가입이 약관 동의 전에 계정을 만드는 문제 (PRD 001-08: 약관 단계 이탈 시 계정 미생성) | 백엔드 |
 | 3 | 카카오맵 JavaScript 키, 구글 OAuth 클라이언트 등록 | 사용자 |

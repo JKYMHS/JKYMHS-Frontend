@@ -205,7 +205,11 @@ export default function RecommendRequestPage() {
       })
       navigate(`/recommend/${res.requestId}`, { state: { draft: next } })
     } catch (e) {
-      setError(e instanceof AppError ? e.message : '잠시 후 다시 시도해주세요.')
+      // 서버는 아이 동반 보정까지 넣어 용량을 본다. 넘으면 5단계와 같은 확인 모달을 띄운다 (PRD 003-01)
+      if (e instanceof AppError && e.is('PACE_CAPACITY_EXCEEDED')) {
+        if (next.end !== draft.end) update({ end: next.end })
+        setOverPaceOpen(true)
+      } else setError(e instanceof AppError ? e.message : '잠시 후 다시 시도해주세요.')
     } finally {
       setSubmitting(false)
     }

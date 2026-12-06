@@ -8,8 +8,8 @@ describe('api-readiness (TRD 7장)', () => {
     expect(isReady('overPace', true)).toBe(true)
   })
 
-  it('실제 서버 모드에서는 백엔드가 반영하지 않은 정책을 끈다', () => {
-    expect(isReady('overPace', false)).toBe(false)
+  it('실제 서버 모드에서는 백엔드가 반영한 정책만 켠다', () => {
+    expect(isReady('overPace', false)).toBe(true)
   })
 })
 
