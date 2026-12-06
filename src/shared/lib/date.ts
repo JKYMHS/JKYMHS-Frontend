@@ -73,9 +73,13 @@ export function weekdayName(ymd: string) {
   return WEEKDAYS[weekdayMonFirst(ymd)]
 }
 
-/** "10.23 – 10.25" (같은 날이면 "10.23") */
+/** "10.23 – 10.25" (같은 날이면 "10.23", 해를 넘기면 "2022.11.01 – 2026.12.31") */
 export function formatPeriod(start: string, end: string) {
-  return start === end ? formatMonthDay(start) : `${formatMonthDay(start)} – ${formatMonthDay(end)}`
+  if (start === end) return formatMonthDay(start)
+  // 해를 넘기면 양쪽에 연도를 붙인다 ("2022.11.01 – 2026.12.31")
+  if (start.slice(0, 4) !== end.slice(0, 4))
+    return `${start.replaceAll('-', '.')} – ${end.replaceAll('-', '.')}`
+  return `${formatMonthDay(start)} – ${formatMonthDay(end)}`
 }
 
 /**

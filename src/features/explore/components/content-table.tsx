@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/shared/lib/cn'
-import { Checkbox, IoLabel, OpenStatusChip, StatusChip } from '@/shared/ui'
+import { Checkbox, IoLabel, OpenStatusChip, StatusChip, ThumbImage } from '@/shared/ui'
 import type { ContentItem } from '../model/types'
 import type { ContentSelection } from '../model/use-content-selection'
 import { useEndReached } from '../model/use-end-reached'
@@ -101,6 +101,7 @@ export function ContentRow({
           className="relative h-[58px] w-[79px] shrink-0 rounded-[10px]"
           style={{ background: item.thumb }}
         >
+          <ThumbImage src={item.thumbnailUrl} className="rounded-[10px]" />
           <span
             className={cn(
               'absolute -top-[7px] -left-[7px] grid size-[23.5px] place-items-center rounded-full border-2 border-white font-mono text-[9px] font-semibold text-white',
