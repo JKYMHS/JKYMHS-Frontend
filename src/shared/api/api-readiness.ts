@@ -6,8 +6,8 @@ import { env } from '@/shared/config/env'
  * 백엔드가 기능을 반영하면 여기 값을 true로 바꾸고 TRD 7장 표를 고친다.
  */
 const serverSupports = {
-  /** allowOverPace와 일정 용량 초과 에러 — 합의 정책 2026-11-24 */
-  overPace: false,
+  /** allowOverPace와 422 PACE_CAPACITY_EXCEEDED — 합의 정책 2026-11-24, 백엔드 #37 */
+  overPace: true,
 } as const
 
 export type ServerFeature = keyof typeof serverSupports

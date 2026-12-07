@@ -179,7 +179,7 @@ export default function RecommendRequestPage() {
   const canNext = stepReady(step, draft)
   const allReady = [1, 2, 3, 4].every((s) => stepReady(s, draft))
 
-  /** 추천 요청 (RECOMMEND_REQUEST). allowOverPace는 서버가 반영하면 쓰인다 (api-readiness overPace) */
+  /** 추천 요청 (RECOMMEND_REQUEST). 사용자가 일정 용량 초과를 허락하면 allowOverPace를 보낸다 (PRD 003-01) */
   const requestCourse = async (next: RecommendDraft) => {
     if (!allReady) return setError('앞 단계를 먼저 채워 주세요')
     setSubmitting(true)
@@ -205,7 +205,11 @@ export default function RecommendRequestPage() {
       })
       navigate(`/recommend/${res.requestId}`, { state: { draft: next } })
     } catch (e) {
-      setError(e instanceof AppError ? e.message : '잠시 후 다시 시도해주세요.')
+      // 서버는 아이 동반 보정까지 넣어 용량을 본다. 넘으면 5단계와 같은 확인 모달을 띄운다 (PRD 003-01)
+      if (e instanceof AppError && e.is('PACE_CAPACITY_EXCEEDED')) {
+        if (next.end !== draft.end) update({ end: next.end })
+        setOverPaceOpen(true)
+      } else setError(e instanceof AppError ? e.message : '잠시 후 다시 시도해주세요.')
     } finally {
       setSubmitting(false)
     }
