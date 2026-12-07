@@ -34,7 +34,7 @@ export function LoginShowcase() {
   return (
     <section
       aria-label="어디 갈래 소개"
-      className="relative flex flex-1 flex-col justify-between overflow-hidden bg-[linear-gradient(160deg,#1E9DEB_0%,#0B7BC4_100%)] px-14 py-14 text-white"
+      className="relative flex flex-1 flex-col justify-between overflow-hidden bg-[linear-gradient(160deg,#0B7BC4_0%,#085E96_100%)] px-14 py-14 text-white"
     >
       {/* 은은한 지도 격자 */}
       <div
@@ -50,7 +50,9 @@ export function LoginShowcase() {
               <Sparkles aria-hidden size={12} />
               AI 추천 코스
             </span>
-            <span className="text-xs text-muted">예시</span>
+            <span className="rounded-full bg-field px-2 py-0.5 text-[13px] font-semibold text-sub">
+              예시 화면
+            </span>
           </div>
           <p className="mt-3 text-lg font-bold tracking-[-0.01em]">종로 한옥 산책 코스</p>
           <p className="mt-1 text-[13px] text-sub">연인과 · 당일 · 여유롭게</p>
@@ -96,10 +98,10 @@ export function LoginShowcase() {
           <br />
           지도 위에서 바로.
         </p>
-        <ul className="flex flex-col gap-2.5 text-[15px] text-white/90">
+        <ul className="flex flex-col gap-2.5 text-[15px] text-white">
           {FEATURES.map((feature) => (
             <li key={feature.label} className="flex items-center gap-2.5">
-              <feature.icon aria-hidden size={18} className="text-white/80" />
+              <feature.icon aria-hidden size={18} className="text-white" />
               {feature.label}
             </li>
           ))}

@@ -4,6 +4,7 @@ import { Link, NavLink, useLocation } from 'react-router'
 import { LoginRequiredModal, useMe, useSession, type LoginGateReason } from '@/features/auth'
 import { cn } from '@/shared/lib/cn'
 import { Button, Logo } from '@/shared/ui'
+import { firstLetter } from './first-letter'
 import { HeaderSearch } from './header-search'
 
 type MenuItem = { to: string; label: string; match: string[]; gate?: LoginGateReason }
@@ -80,22 +81,18 @@ export function GlobalHeader() {
 
 /** 프로필 버튼: 닉네임 첫 글자. 내 정보를 불러오기 전에는 사람 모양 */
 function ProfileLink({ active }: { active: boolean }) {
-  const nickname = useMe().data?.nickname.trim()
+  const nickname = useMe().data?.nickname
+  const initial = nickname ? firstLetter(nickname) : undefined
   return (
     <Link
       to="/my/likes"
       aria-label="마이페이지"
-      title={nickname}
       className={cn(
         'flex size-[34px] shrink-0 items-center justify-center rounded-full text-sm font-bold',
-        active ? 'bg-sky text-white' : 'bg-sky-soft text-sky-text hover:bg-[#DDF0FD]',
+        active ? 'bg-sky-text text-white' : 'bg-sky-soft text-sky-text hover:bg-sky-line',
       )}
     >
-      {nickname ? (
-        <span aria-hidden>{[...nickname][0]?.toUpperCase()}</span>
-      ) : (
-        <UserRound aria-hidden size={18} />
-      )}
+      {initial ? <span aria-hidden>{initial}</span> : <UserRound aria-hidden size={18} />}
     </Link>
   )
 }
