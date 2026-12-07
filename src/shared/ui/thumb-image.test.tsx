@@ -18,4 +18,12 @@ describe('대표 이미지', () => {
     const { container } = render(<ThumbImage src={null} />)
     expect(container.querySelector('img')).toBeNull()
   })
+
+  it('못 불러온 뒤 다른 주소로 바뀌면 다시 그린다', () => {
+    const { container, rerender } = render(<ThumbImage src="https://a.example/1.jpg" />)
+    fireEvent.error(container.querySelector('img')!)
+    expect(container.querySelector('img')).toBeNull()
+    rerender(<ThumbImage src="https://a.example/2.jpg" />)
+    expect(container.querySelector('img')).toHaveAttribute('src', 'https://a.example/2.jpg')
+  })
 })
