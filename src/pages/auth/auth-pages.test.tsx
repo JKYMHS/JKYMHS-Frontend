@@ -14,6 +14,15 @@ beforeEach(() => {
 })
 
 describe('로그인 (01) · FUNC-001-01 · AUTH_LOGIN', () => {
+  it('서비스 소개와 예시 코스, 구글 로고가 있는 버튼을 보인다', async () => {
+    renderRoute('/login')
+    const intro = await screen.findByRole('region', { name: '어디 갈래 소개' })
+    expect(within(intro).getByText('예시 화면')).toBeInTheDocument()
+    expect(within(intro).getByText('경복궁')).toBeInTheDocument()
+    const google = screen.getByRole('button', { name: 'Google로 계속하기' })
+    expect(google.querySelector('svg')).not.toBeNull()
+  })
+
   it('로그인하면 복귀 주소로 간다', async () => {
     const { router } = renderRoute('/login?returnTo=%2Ftrips')
     await userEvent.type(await screen.findByLabelText('이메일'), 'minji@example.com')

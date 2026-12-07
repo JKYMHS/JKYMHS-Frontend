@@ -1,5 +1,6 @@
 import { cn } from '@/shared/lib/cn'
 import { Button } from '@/shared/ui'
+import { GoogleLogo } from './google-logo'
 import { startGoogleAuth, type OAuthPurpose } from '../model/google-oauth'
 
 /** "Google로 계속하기" 버튼 (01, 14-1). 구글 인가 화면으로 보낸다 (TRD 4.4) */
@@ -23,7 +24,7 @@ export function GoogleButton({
       onClick={() => startGoogleAuth(purpose, returnTo)}
       className={cn('w-full gap-2.5 text-[15px]', className)}
     >
-      <span aria-hidden className="size-[18px] rounded-full border border-line bg-field" />
+      <GoogleLogo className="size-[18px]" />
       {label}
     </Button>
   )
