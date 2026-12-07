@@ -4,6 +4,7 @@ import type {
   RecommendationStep,
 } from '@/features/recommend/api/types'
 import { MUST_VISIT_LIMIT } from '@/features/recommend/model/capacity'
+import { daysBetween } from '@/shared/lib/date'
 import { MOCK_TODAY } from '../db/clock'
 import { buildCourses, conditionsOf, db, mockMove, nextId, seedOf } from '../db/state'
 import { fail, notFound, requireAuth } from './utils'
@@ -26,7 +27,7 @@ function maxPerDay(companion: RecommendationCreateRequest['companion']) {
 
 function accept(body: RecommendationCreateRequest, previousId: number | null) {
   const required = new Set(body.requiredContentIds ?? []).size
-  const days = Math.round((Date.parse(body.endDate) - Date.parse(body.startDate)) / 86400000) + 1
+  const days = daysBetween(body.startDate, body.endDate) + 1
   if (!body.allowOverPace && required > days * maxPerDay(body.companion)) {
     return fail(
       422,
