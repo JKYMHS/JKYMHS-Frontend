@@ -53,6 +53,7 @@ describe('축제 D-day·기간 표시', () => {
   it('기간과 요일', () => {
     expect(formatPeriod('2026-10-23', '2026-10-25')).toBe('10.23 – 10.25')
     expect(formatPeriod('2026-11-08', '2026-11-08')).toBe('11.08')
+    expect(formatPeriod('2022-11-01', '2026-12-31')).toBe('2022.11.01 – 2026.12.31')
     expect(weekdayName('2026-10-19')).toBe('월')
   })
 })

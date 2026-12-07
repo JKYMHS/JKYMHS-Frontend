@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
 import { cn } from '@/shared/lib/cn'
-import { Checkbox, DdayBadge, IoLabel, OpenStatusChip, StatusChip } from '@/shared/ui'
+import { Checkbox, DdayBadge, IoLabel, OpenStatusChip, StatusChip, ThumbImage } from '@/shared/ui'
 import type { ContentItem } from '../model/types'
 import type { ContentSelection } from '../model/use-content-selection'
 import { LikeButton } from './like-button'
@@ -53,6 +53,7 @@ export function ContentCard({
         )}
         style={{ background: item.thumb }}
       >
+        <ThumbImage src={item.thumbnailUrl} className="rounded-t-[12.5px]" />
         <span
           className={cn(
             'absolute top-2.5 left-2.5 grid size-[23px] place-items-center rounded-full border-2 border-white font-mono text-[9px] font-semibold text-white',

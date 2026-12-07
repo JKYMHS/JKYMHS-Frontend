@@ -42,3 +42,19 @@ describe('상세 (05) · FUNC-002-04, 09 · CONTENT_DETAIL', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('요청한 리소스를 찾을 수 없습니다.')
   })
 })
+
+describe('상세 기간 표시', () => {
+  it('해를 넘기는 기간은 양쪽에 연도를 붙인다', async () => {
+    const { http, HttpResponse } = await import('msw')
+    const { server } = await import('@/mocks/server')
+    const { contentSeeds, toDetail } = await import('@/mocks/db/contents')
+    const seed = {
+      ...contentSeeds.find((s) => s.id === 6)!,
+      start: '2022-11-01',
+      end: '2026-12-31',
+    }
+    server.use(http.get('/api/contents/6', () => HttpResponse.json(toDetail(seed, false, 0))))
+    renderRoute('/places/6')
+    expect(await screen.findByText('2022.11.01 – 2026.12.31')).toBeInTheDocument()
+  })
+})

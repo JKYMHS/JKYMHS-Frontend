@@ -25,6 +25,7 @@ import {
   PanelTray,
   SplitLayout,
   StatusChip,
+  ThumbImage,
   Toast,
 } from '@/shared/ui'
 
@@ -43,7 +44,11 @@ function infoRows(d: ContentDetailResponse) {
   if (d.startDate && d.endDate) {
     rows.push({
       label: '기간',
-      value: `${d.startDate.slice(0, 4)}.${formatPeriod(d.startDate, d.endDate)}`,
+      // 같은 해면 앞에만 연도, 해가 다르면 formatPeriod가 양쪽에 연도를 붙인다
+      value:
+        d.startDate.slice(0, 4) === d.endDate.slice(0, 4)
+          ? `${d.startDate.slice(0, 4)}.${formatPeriod(d.startDate, d.endDate)}`
+          : formatPeriod(d.startDate, d.endDate),
       mono: true,
     })
   }
@@ -234,9 +239,11 @@ function PlaceDetailView({ place }: { place: ContentDetailResponse }) {
                   />
                   <span className="flex items-center gap-3">
                     <span
-                      className="h-9 w-12 rounded-[7px]"
+                      className="relative h-9 w-12 shrink-0 overflow-hidden rounded-[7px]"
                       style={{ background: THUMBS[i % THUMBS.length] }}
-                    />
+                    >
+                      <ThumbImage src={p.thumbnailUrl} />
+                    </span>
                     <span className="flex flex-col gap-0.5">
                       <span className="text-[15px] font-semibold">{p.name}</span>
                       <span className="text-xs text-sub">{p.category}</span>
