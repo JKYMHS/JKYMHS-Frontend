@@ -78,7 +78,7 @@ export function ContentRow({
     <div
       role="row"
       aria-selected={selected}
-      onClick={() => selection.select(item.id)}
+      onClick={() => selection.focus(item.id)}
       onMouseEnter={() => selection.hover(item.id)}
       onMouseLeave={() => selection.hover(undefined)}
       className={cn(

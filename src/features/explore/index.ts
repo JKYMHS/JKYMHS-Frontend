@@ -24,3 +24,4 @@ export {
 export { useRecentSearchStore } from './model/recent-search-store'
 export { contentApi, wishApi } from './api/requests'
 export type * from './api/types'
+export { useExploreViewStore, readExploreView, type ExploreView } from './model/explore-view-store'

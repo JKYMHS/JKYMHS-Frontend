@@ -1,6 +1,6 @@
 import { Link } from 'react-router'
-import { ExploreMarker, GeoMap, GeoPin, type GeoBounds } from '@/shared/map'
-import { DdayBadge, OpenStatusChip, StatusChip } from '@/shared/ui'
+import { ExploreMarker, GeoMap, GeoPin, type GeoBounds, type MapView } from '@/shared/map'
+import { DdayBadge, OpenStatusChip, StatusChip, ThumbImage } from '@/shared/ui'
 import type { ContentItem } from '../model/types'
 import type { ContentSelection } from '../model/use-content-selection'
 
@@ -14,8 +14,9 @@ function SelectedCard({
   onToggleCompare: () => void
 }) {
   return (
-    <div className="w-[280px] overflow-hidden rounded-[14px] bg-white shadow-[0_10px_28px_rgba(30,36,32,.2)]">
-      <div className="relative h-[120px] bg-map">
+    <div className="pointer-events-auto w-[280px] overflow-hidden rounded-[14px] bg-white shadow-[0_10px_28px_rgba(30,36,32,.2)]">
+      <div className="relative h-[120px]" style={{ background: item.thumb }}>
+        <ThumbImage src={item.thumbnailUrl} />
         {item.kind === 'festival' ? (
           <>
             <StatusChip status={item.status} className="absolute top-2.5 left-2.5" />
@@ -59,6 +60,11 @@ function SelectedCard({
   )
 }
 
+/** 카드 아래 비워 두는 칸. 고른 마커(높이 약 54)가 카드에 가리지 않게 한다 */
+const CARD_GAP = 'pb-[62px]'
+/** 마커 끝에서 카드 윗변까지 (카드 높이 약 232 + 빈 칸 62) */
+const CARD_CLEARANCE = 300
+
 /** 탐색·찜 지도: 번호 마커 + 선택한 곳 카드. 위경도로 그린다 (TRD 9장) */
 export function ContentMap({
   items,
@@ -66,6 +72,8 @@ export function ContentMap({
   showCard = true,
   road = false,
   onBoundsChange,
+  initialView,
+  onViewChange,
 }: {
   items: ContentItem[]
   selection: ContentSelection
@@ -73,10 +81,22 @@ export function ContentMap({
   road?: boolean
   /** "이 지역에서 다시 찾기"에 쓸 현재 지도 범위 */
   onBoundsChange?: (bounds: GeoBounds) => void
+  /** 돌아왔을 때 되돌릴 지도 화면 */
+  initialView?: MapView
+  onViewChange?: (view: MapView) => void
 }) {
   const selected = items.find((item) => item.id === selection.selectedId)
   return (
-    <GeoMap fit={items.map((item) => item.position)} road={road} onBoundsChange={onBoundsChange}>
+    <GeoMap
+      fit={items.map((item) => item.position)}
+      road={road}
+      onBoundsChange={onBoundsChange}
+      initialView={initialView}
+      onViewChange={onViewChange}
+      focus={selected?.position}
+      focusClearance={showCard ? CARD_CLEARANCE : 0}
+      zoomRequest={selection.zoomRequest}
+    >
       {items.map((item, i) => {
         const state =
           item.id === selection.selectedId
@@ -100,7 +120,12 @@ export function ContentMap({
         )
       })}
       {showCard && selected && (
-        <GeoPin position={selected.position} anchor="bottom" z={20} className="-mt-[54px]">
+        <GeoPin
+          position={selected.position}
+          anchor="bottom"
+          z={20}
+          className={`pointer-events-none ${CARD_GAP}`}
+        >
           <SelectedCard
             item={selected}
             compared={selection.compareIds.includes(selected.id)}

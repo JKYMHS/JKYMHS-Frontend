@@ -113,4 +113,31 @@ describe('탐색 홈 (04) · FUNC-002-01~03, 08 · CONTENT_LIST', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/recommend'))
     expect(router.state.location.state).toEqual({ mustVisitIds: ids.slice(0, 10) })
   })
+
+  it('자세히 보고 돌아오면 고른 곳 카드가 그대로 열려 있다', async () => {
+    const { router } = renderRoute('/explore')
+    await userEvent.click(await screen.findByRole('button', { name: /^\d+\. 정동야행$/ }))
+    await userEvent.click(screen.getByRole('link', { name: '자세히' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/places/3'))
+    await router.navigate(-1)
+    expect(await screen.findByRole('link', { name: '자세히' })).toHaveAttribute('href', '/places/3')
+  })
+
+  it('다른 조건으로 들어오면 고른 곳을 이어 쓰지 않는다', async () => {
+    const { router } = renderRoute('/explore')
+    await userEvent.click(await screen.findByRole('button', { name: /^\d+\. 정동야행$/ }))
+    await userEvent.click(screen.getByRole('link', { name: '자세히' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/places/3'))
+    // 정동야행이 들어 있는 다른 정렬로 들어온다
+    await router.navigate('/explore?sort=popular')
+    await screen.findByRole('row', { name: /정동야행/ })
+    expect(screen.queryByRole('link', { name: '자세히' })).not.toBeInTheDocument()
+  })
+
+  it('목록에서 장소를 누르면 지도에 그 곳 카드를 띄운다', async () => {
+    renderRoute('/explore')
+    await userEvent.click(await screen.findByRole('row', { name: /정동야행/ }))
+    expect(screen.getByRole('row', { name: /정동야행/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('link', { name: '자세히' })).toHaveAttribute('href', '/places/3')
+  })
 })
