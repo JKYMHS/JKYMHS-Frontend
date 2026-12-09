@@ -1,10 +1,9 @@
-import { Lock, UserRound } from 'lucide-react'
+import { Lock } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
 import { LoginRequiredModal, useMe, useSession, type LoginGateReason } from '@/features/auth'
 import { cn } from '@/shared/lib/cn'
-import { Button, Logo } from '@/shared/ui'
-import { firstLetter } from './first-letter'
+import { Button, Logo, ProfileAvatar } from '@/shared/ui'
 import { HeaderSearch } from './header-search'
 
 type MenuItem = { to: string; label: string; match: string[]; gate?: LoginGateReason }
@@ -79,20 +78,20 @@ export function GlobalHeader() {
   )
 }
 
-/** 프로필 버튼: 닉네임 첫 글자. 내 정보를 불러오기 전에는 사람 모양 */
+/** 프로필 버튼: 기본 프로필(닉네임 첫 글자 + 회원별 색). 마이페이지에 있으면 하늘색 테두리 */
 function ProfileLink({ active }: { active: boolean }) {
-  const nickname = useMe().data?.nickname
-  const initial = nickname ? firstLetter(nickname) : undefined
+  const me = useMe().data
   return (
     <Link
       to="/my/likes"
       aria-label="마이페이지"
+      aria-current={active ? 'page' : undefined}
       className={cn(
-        'flex size-[34px] shrink-0 items-center justify-center rounded-full text-sm font-bold',
-        active ? 'bg-sky-text text-white' : 'bg-sky-soft text-sky-text hover:bg-sky-line',
+        'shrink-0 rounded-full ring-offset-2 transition-shadow outline-none focus-visible:ring-2 focus-visible:ring-sky',
+        active ? 'ring-2 ring-sky' : 'hover:ring-2 hover:ring-line-strong',
       )}
     >
-      {initial ? <span aria-hidden>{initial}</span> : <UserRound aria-hidden size={18} />}
+      <ProfileAvatar name={me?.nickname} seed={me?.id} size="sm" />
     </Link>
   )
 }
