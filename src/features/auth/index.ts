@@ -8,6 +8,7 @@ export { CodeInput } from './components/code-input'
 export { WithdrawModal } from './components/withdraw-modal'
 export { CODE_TTL_SECONDS, RESEND_COOLDOWN_SECONDS } from './model/verify-code'
 export { RequireAuth } from './components/require-auth'
+export { ProfileLink } from './components/profile-link'
 export { safeReturnTo, loginPath } from './model/return-to'
 export {
   startGoogleAuth,

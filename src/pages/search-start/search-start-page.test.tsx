@@ -1,6 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useRecentSearchStore } from '@/features/explore'
+import { useSessionStore } from '@/shared/api'
 import { renderRoute } from '@/test/render-route'
 
 describe('검색 시작 (03-5, 03-6) · FUNC-002-07 · CONTENT_AUTOCOMPLETE', () => {
@@ -51,5 +52,20 @@ describe('검색 시작 (03-5, 03-6) · FUNC-002-07 · CONTENT_AUTOCOMPLETE', ()
       'href',
       '/explore?chip=night',
     )
+  })
+
+  it('로그인 상태면 헤더에 기본 프로필(닉네임 첫 글자)을 보인다', async () => {
+    renderRoute('/')
+    const profile = await screen.findByRole('link', { name: '마이페이지' })
+    await waitFor(() => expect(profile).toHaveTextContent('김'))
+    expect(screen.queryByRole('link', { name: '로그인' })).not.toBeInTheDocument()
+  })
+
+  it('비로그인이면 프로필 대신 로그인·회원가입을 보인다 (PRD 6.1)', async () => {
+    useSessionStore.getState().signOut()
+    renderRoute('/')
+    expect(await screen.findByRole('link', { name: '로그인' })).toHaveAttribute('href', '/login')
+    expect(screen.getByRole('link', { name: '회원가입' })).toHaveAttribute('href', '/signup')
+    expect(screen.queryByRole('link', { name: '마이페이지' })).not.toBeInTheDocument()
   })
 })

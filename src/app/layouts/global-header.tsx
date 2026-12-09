@@ -1,9 +1,9 @@
 import { Lock } from 'lucide-react'
 import { useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router'
-import { LoginRequiredModal, useMe, useSession, type LoginGateReason } from '@/features/auth'
+import { LoginRequiredModal, ProfileLink, useSession, type LoginGateReason } from '@/features/auth'
 import { cn } from '@/shared/lib/cn'
-import { Button, Logo, ProfileAvatar } from '@/shared/ui'
+import { Button, Logo } from '@/shared/ui'
 import { HeaderSearch } from './header-search'
 
 type MenuItem = { to: string; label: string; match: string[]; gate?: LoginGateReason }
@@ -75,23 +75,5 @@ export function GlobalHeader() {
         />
       )}
     </header>
-  )
-}
-
-/** 프로필 버튼: 기본 프로필(닉네임 첫 글자 + 회원별 색). 마이페이지에 있으면 하늘색 테두리 */
-function ProfileLink({ active }: { active: boolean }) {
-  const me = useMe().data
-  return (
-    <Link
-      to="/my/likes"
-      aria-label="마이페이지"
-      aria-current={active ? 'page' : undefined}
-      className={cn(
-        'shrink-0 rounded-full ring-offset-2 transition-shadow outline-none focus-visible:ring-2 focus-visible:ring-sky',
-        active ? 'ring-2 ring-sky' : 'hover:ring-2 hover:ring-line-strong',
-      )}
-    >
-      <ProfileAvatar name={me?.nickname} seed={me?.id} size="sm" />
-    </Link>
   )
 }
