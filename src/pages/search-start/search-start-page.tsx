@@ -1,9 +1,10 @@
 import { CornerDownLeft, X } from 'lucide-react'
 import { Fragment, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import { Link, NavLink, useNavigate, useSearchParams } from 'react-router'
+import { ProfileLink, useSession } from '@/features/auth'
 import { useAutocomplete, useRecentSearchStore } from '@/features/explore'
 import { cn } from '@/shared/lib/cn'
-import { DdayBadge, SearchMark } from '@/shared/ui'
+import { Button, DdayBadge, SearchMark } from '@/shared/ui'
 
 /** 검색어와 같은 부분을 하늘색으로 강조한다 */
 function highlight(text: string, query: string): ReactNode {
@@ -30,6 +31,7 @@ const SUGGESTIONS = [
 /** 검색 시작 (디자인 03-5 첫 화면, 03-6 자동완성) · FUNC-002-07 · CONTENT_AUTOCOMPLETE */
 export default function SearchStartPage() {
   const navigate = useNavigate()
+  const { isLoggedIn } = useSession()
   const [params] = useSearchParams()
   const [query, setQuery] = useState(params.get('q') ?? '')
   const typing = query.trim().length > 0
@@ -72,7 +74,18 @@ export default function SearchStartPage() {
         <NavLink to="/trips" className="hover:text-ink">
           내 여행
         </NavLink>
-        <Link to="/my/likes" aria-label="마이페이지" className="size-[34px] rounded-full bg-map" />
+        {isLoggedIn ? (
+          <ProfileLink />
+        ) : (
+          <div className="-ml-2 flex gap-2">
+            <Button asChild variant="secondary" size="sm" className="h-[38px] px-3.5">
+              <Link to="/login">로그인</Link>
+            </Button>
+            <Button asChild size="sm" className="h-[38px] px-3.5">
+              <Link to="/signup">회원가입</Link>
+            </Button>
+          </div>
+        )}
       </header>
       <main className="flex flex-1 flex-col items-center gap-7 pt-[170px]">
         <h1 className="text-[64px] leading-none font-extrabold tracking-[-0.04em]">어디 갈래</h1>
