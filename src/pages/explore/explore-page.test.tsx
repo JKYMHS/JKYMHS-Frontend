@@ -133,4 +133,11 @@ describe('탐색 홈 (04) · FUNC-002-01~03, 08 · CONTENT_LIST', () => {
     await screen.findByRole('row', { name: /정동야행/ })
     expect(screen.queryByRole('link', { name: '자세히' })).not.toBeInTheDocument()
   })
+
+  it('목록에서 장소를 누르면 지도에 그 곳 카드를 띄운다', async () => {
+    renderRoute('/explore')
+    await userEvent.click(await screen.findByRole('row', { name: /정동야행/ }))
+    expect(screen.getByRole('row', { name: /정동야행/ })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.getByRole('link', { name: '자세히' })).toHaveAttribute('href', '/places/3')
+  })
 })

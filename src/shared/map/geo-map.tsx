@@ -30,6 +30,8 @@ export type MapView = { lat: number; lng: number; level: number; fitKey: string 
 
 /** 카드가 지도 가장자리·위쪽 버튼(이 지역에서 다시 찾기)에 닿지 않게 두는 여백 */
 const FOCUS_MARGIN = { top: 64, side: 150 }
+/** 목록에서 고른 곳을 보여 줄 확대 수준 (카카오맵 4 ≈ 동네 골목이 보이는 정도) */
+const FOCUS_LEVEL = 4
 
 const fitKeyOf = (fit: LatLng[]) => fit.map((p) => `${p.lat},${p.lng}`).join('|')
 
@@ -62,6 +64,11 @@ type GeoMapProps = {
    */
   focus?: LatLng
   focusClearance?: number
+  /**
+   * 값이 바뀔 때마다 focus로 확대해 가운데 둔다 (목록에서 고를 때). 이미 더 가까이 보고 있으면
+   * 확대 수준은 그대로 둔다 (카카오맵만)
+   */
+  zoomRequest?: number
   children?: ReactNode
   className?: string
 }
@@ -114,6 +121,7 @@ function KakaoGeoMap({
   onViewChange,
   focus,
   focusClearance = 0,
+  zoomRequest = 0,
   children,
   className,
   ...rest
@@ -148,22 +156,32 @@ function KakaoGeoMap({
     map.setBounds(b, 60, 60, 60, 60)
   }, [map, fitKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 고른 점 위 카드가 잘리면 그만큼만 옮긴다. 처음 그릴 때(되돌린 화면)는 옮기지 않는다
+  // 고른 점으로 화면을 옮긴다. 처음 그릴 때(되돌린 화면)는 옮기지 않는다
+  // - 목록에서 고르면(zoomRequest) 그 점으로 확대해 가운데 둔다
+  // - 지도에서 고르면 카드가 잘릴 때만 그만큼 옮긴다
   const focusKey = focus ? `${focus.lat},${focus.lng}` : ''
-  const lastFocus = useRef(focusKey)
+  const lastFocus = useRef({ key: focusKey, zoom: zoomRequest })
   useEffect(() => {
-    if (!map || !focus || lastFocus.current === focusKey) return
-    lastFocus.current = focusKey
-    const pt = map
-      .getProjection()
-      .containerPointFromCoords(new kakao.maps.LatLng(focus.lat, focus.lng))
-    const width = map.getNode().clientWidth
+    const last = lastFocus.current
+    if (!map || !focus || (last.key === focusKey && last.zoom === zoomRequest)) return
+    lastFocus.current = { key: focusKey, zoom: zoomRequest }
+    const point = new kakao.maps.LatLng(focus.lat, focus.lng)
     const top = focusClearance + FOCUS_MARGIN.top
+    if (last.zoom !== zoomRequest) {
+      map.setLevel(Math.min(map.getLevel(), FOCUS_LEVEL))
+      map.setCenter(point)
+      // 가운데에 두면 카드가 위로 잘리는 낮은 창에서는 점을 그만큼 아래로 내린다
+      const below = top - map.getNode().clientHeight / 2
+      if (below > 0) map.panBy(0, -below)
+      return
+    }
+    const pt = map.getProjection().containerPointFromCoords(point)
+    const width = map.getNode().clientWidth
     const side = FOCUS_MARGIN.side
     const dx = pt.x < side ? pt.x - side : pt.x > width - side ? pt.x - (width - side) : 0
     const dy = pt.y < top ? pt.y - top : 0
     if (dx || dy) map.panBy(dx, dy)
-  }, [map, focusKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [map, focusKey, zoomRequest]) // eslint-disable-line react-hooks/exhaustive-deps
 
   if (error) {
     return (

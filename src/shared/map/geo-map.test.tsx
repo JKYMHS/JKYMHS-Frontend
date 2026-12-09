@@ -14,6 +14,8 @@ const fake = vi.hoisted(() => ({
   panBy: vi.fn(),
   /** 화면 좌표로 바꾼 결과 */
   point: { x: 400, y: 400 },
+  level: 4,
+  height: 800,
   idle: undefined as undefined | (() => void),
 }))
 
@@ -23,9 +25,9 @@ vi.mock('react-kakao-maps-sdk', () => {
     setCenter: fake.setCenter,
     setLevel: fake.setLevel,
     panBy: fake.panBy,
-    getNode: () => ({ clientWidth: 800 }),
+    getNode: () => ({ clientWidth: 800, clientHeight: fake.height }),
     getProjection: () => ({ containerPointFromCoords: () => fake.point }),
-    getLevel: () => 4,
+    getLevel: () => fake.level,
     getCenter: () => ({ getLat: () => 37.5, getLng: () => 127 }),
     getBounds: () => ({
       getSouthWest: () => ({ getLat: () => 37.4, getLng: () => 126.9 }),
@@ -82,6 +84,8 @@ beforeEach(() => {
   fake.setLevel.mockClear()
   fake.panBy.mockClear()
   fake.point = { x: 400, y: 400 }
+  fake.level = 4
+  fake.height = 800
 })
 
 const fit = [
@@ -142,5 +146,36 @@ describe('지도 화면 되돌리기 (카카오맵)', () => {
     fake.point = { x: 400, y: 120 }
     render(<GeoMap fit={fit} focus={fit[0]} focusClearance={290} />)
     expect(fake.panBy).not.toHaveBeenCalled()
+  })
+
+  describe('목록에서 고르면 그 곳으로 확대', () => {
+    it('멀리 보고 있으면 확대 수준 4로 당겨 가운데 둔다', () => {
+      fake.level = 8
+      const { rerender } = render(<GeoMap fit={fit} focusClearance={290} />)
+      rerender(<GeoMap fit={fit} focus={fit[0]} focusClearance={290} zoomRequest={1} />)
+      expect(fake.setLevel).toHaveBeenCalledWith(4)
+      expect(fake.setCenter).toHaveBeenCalledWith(expect.objectContaining(fit[0]))
+      expect(fake.panBy).not.toHaveBeenCalled()
+    })
+
+    it('이미 더 가까이 보고 있으면 확대 수준은 그대로 두고 가운데로만 옮긴다', () => {
+      fake.level = 2
+      const { rerender } = render(<GeoMap fit={fit} />)
+      rerender(<GeoMap fit={fit} focus={fit[0]} zoomRequest={1} />)
+      expect(fake.setLevel).toHaveBeenCalledWith(2)
+      expect(fake.setCenter).toHaveBeenCalledWith(expect.objectContaining(fit[0]))
+    })
+
+    it('같은 곳을 다시 골라도 다시 확대하고, 낮은 창이면 카드 자리만큼 점을 내린다', () => {
+      fake.height = 500
+      const { rerender } = render(
+        <GeoMap fit={fit} focus={fit[0]} focusClearance={290} zoomRequest={1} />,
+      )
+      expect(fake.setCenter).not.toHaveBeenCalled()
+      rerender(<GeoMap fit={fit} focus={fit[0]} focusClearance={290} zoomRequest={2} />)
+      expect(fake.setCenter).toHaveBeenCalledTimes(1)
+      // 카드 290 + 위 여백 64 = 354, 창 가운데 250 → 104만큼 내린다
+      expect(fake.panBy).toHaveBeenCalledWith(0, -104)
+    })
   })
 })

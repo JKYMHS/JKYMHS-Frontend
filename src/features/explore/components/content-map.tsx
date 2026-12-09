@@ -14,7 +14,7 @@ function SelectedCard({
   onToggleCompare: () => void
 }) {
   return (
-    <div className="w-[280px] overflow-hidden rounded-[14px] bg-white shadow-[0_10px_28px_rgba(30,36,32,.2)]">
+    <div className="pointer-events-auto w-[280px] overflow-hidden rounded-[14px] bg-white shadow-[0_10px_28px_rgba(30,36,32,.2)]">
       <div className="relative h-[120px]" style={{ background: item.thumb }}>
         <ThumbImage src={item.thumbnailUrl} />
         {item.kind === 'festival' ? (
@@ -60,8 +60,10 @@ function SelectedCard({
   )
 }
 
-/** 마커 끝에서 카드 윗변까지 (카드 높이 약 232 + 마커 54) */
-const CARD_CLEARANCE = 290
+/** 카드 아래 비워 두는 칸. 고른 마커(높이 약 54)가 카드에 가리지 않게 한다 */
+const CARD_GAP = 'pb-[62px]'
+/** 마커 끝에서 카드 윗변까지 (카드 높이 약 232 + 빈 칸 62) */
+const CARD_CLEARANCE = 300
 
 /** 탐색·찜 지도: 번호 마커 + 선택한 곳 카드. 위경도로 그린다 (TRD 9장) */
 export function ContentMap({
@@ -91,8 +93,9 @@ export function ContentMap({
       onBoundsChange={onBoundsChange}
       initialView={initialView}
       onViewChange={onViewChange}
-      focus={showCard ? selected?.position : undefined}
-      focusClearance={CARD_CLEARANCE}
+      focus={selected?.position}
+      focusClearance={showCard ? CARD_CLEARANCE : 0}
+      zoomRequest={selection.zoomRequest}
     >
       {items.map((item, i) => {
         const state =
@@ -117,7 +120,12 @@ export function ContentMap({
         )
       })}
       {showCard && selected && (
-        <GeoPin position={selected.position} anchor="bottom" z={20} className="-mt-[54px]">
+        <GeoPin
+          position={selected.position}
+          anchor="bottom"
+          z={20}
+          className={`pointer-events-none ${CARD_GAP}`}
+        >
           <SelectedCard
             item={selected}
             compared={selection.compareIds.includes(selected.id)}
