@@ -1,4 +1,5 @@
-import { render } from '@testing-library/react'
+import { act, render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { useEffect, type ReactNode } from 'react'
 import type { MapView } from './geo-map'
 
@@ -17,6 +18,11 @@ const fake = vi.hoisted(() => ({
   level: 4,
   height: 800,
   idle: undefined as undefined | (() => void),
+  /** 사용자가 지도를 끌기 시작함 */
+  dragStart: undefined as undefined | (() => void),
+  /** 확대 수준이 바뀌기 시작함·바뀜 (맞춤이든 사용자든) */
+  zoomStart: undefined as undefined | (() => void),
+  zoomChanged: undefined as undefined | (() => void),
 }))
 
 vi.mock('react-kakao-maps-sdk', () => {
@@ -39,14 +45,23 @@ vi.mock('react-kakao-maps-sdk', () => {
     Map: ({
       onCreate,
       onIdle,
+      onDragStart,
+      onZoomStart,
+      onZoomChanged,
       children,
     }: {
       onCreate: (m: typeof map) => void
       onIdle: (m: typeof map) => void
+      onDragStart: (m: typeof map) => void
+      onZoomStart: (m: typeof map) => void
+      onZoomChanged: (m: typeof map) => void
       children: ReactNode
     }) => {
       useEffect(() => onCreate(map), []) // eslint-disable-line react-hooks/exhaustive-deps
       fake.idle = () => onIdle(map)
+      fake.dragStart = () => onDragStart(map)
+      fake.zoomStart = () => onZoomStart(map)
+      fake.zoomChanged = () => onZoomChanged(map)
       return <div data-testid="kakao-map">{children}</div>
     },
     CustomOverlayMap: () => null,
@@ -176,6 +191,97 @@ describe('지도 화면 되돌리기 (카카오맵)', () => {
       expect(fake.setCenter).toHaveBeenCalledTimes(1)
       // 카드 290 + 위 여백 64 = 354, 창 가운데 250 → 104만큼 내린다
       expect(fake.panBy).toHaveBeenCalledWith(0, -104)
+    })
+  })
+
+  describe('다음 페이지가 붙을 때', () => {
+    const more = [...fit, { lat: 35.1, lng: 129.1 }]
+
+    it('사용자가 손대지 않았으면 늘어난 점까지 다시 맞춘다', () => {
+      const { rerender } = render(<GeoMap fit={fit} />)
+      rerender(<GeoMap fit={more} />)
+      expect(fake.setBounds).toHaveBeenCalledTimes(2)
+    })
+
+    it('맞추는 중에 생긴 확대는 사용자가 한 것으로 치지 않는다', () => {
+      const { rerender } = render(<GeoMap fit={fit} />)
+      act(() => fake.zoomStart!())
+      rerender(<GeoMap fit={more} />)
+      expect(fake.setBounds).toHaveBeenCalledTimes(2)
+    })
+
+    it.each([
+      ['끌어서 옮겼으면', () => fake.dragStart!()],
+      [
+        '휠로 확대했으면',
+        () => {
+          fake.idle!()
+          fake.zoomStart!()
+        },
+      ],
+    ])('%s 보던 화면을 그대로 둔다', (_, touch) => {
+      const { rerender } = render(<GeoMap fit={fit} />)
+      act(touch)
+      rerender(<GeoMap fit={more} />)
+      expect(fake.setBounds).toHaveBeenCalledTimes(1)
+    })
+
+    it('목록에서 골라 확대했거나 되돌린 화면이면 그대로 둔다', () => {
+      const a = render(<GeoMap fit={fit} />)
+      a.rerender(<GeoMap fit={fit} focus={fit[0]} zoomRequest={1} />)
+      a.rerender(<GeoMap fit={more} focus={fit[0]} zoomRequest={1} />)
+      expect(fake.setBounds).toHaveBeenCalledTimes(1)
+      a.unmount()
+
+      fake.setBounds.mockClear()
+      const view: MapView = { lat: 37.57, lng: 126.98, level: 3, fitKey }
+      const b = render(<GeoMap fit={fit} initialView={view} />)
+      b.rerender(<GeoMap fit={more} initialView={view} />)
+      expect(fake.setBounds).not.toHaveBeenCalled()
+    })
+
+    it('조건이 바뀌어 목록 자체가 달라지면 손댔어도 다시 맞춘다', () => {
+      const { rerender } = render(<GeoMap fit={fit} />)
+      act(() => fake.dragStart!())
+      rerender(<GeoMap fit={[{ lat: 35.1, lng: 129.1 }]} />)
+      expect(fake.setBounds).toHaveBeenCalledTimes(2)
+    })
+  })
+
+  describe('확대·축소 버튼', () => {
+    it('누르면 확대 수준을 한 단계씩 바꾼다', async () => {
+      fake.level = 6
+      render(<GeoMap fit={fit} zoomControl />)
+      await userEvent.click(screen.getByRole('button', { name: '확대' }))
+      expect(fake.setLevel).toHaveBeenLastCalledWith(5, expect.anything())
+      await userEvent.click(screen.getByRole('button', { name: '축소' }))
+      expect(fake.setLevel).toHaveBeenLastCalledWith(7, expect.anything())
+    })
+
+    it('가장 가까이 보고 있으면 확대 버튼을 막는다', () => {
+      fake.level = 1
+      render(<GeoMap fit={fit} zoomControl />)
+      act(() => fake.zoomChanged!())
+      expect(screen.getByRole('button', { name: '확대' })).toBeDisabled()
+      expect(screen.getByRole('button', { name: '축소' })).toBeEnabled()
+    })
+
+    it('버튼으로 확대한 뒤에는 다음 페이지가 붙어도 화면을 그대로 둔다', async () => {
+      const { rerender } = render(<GeoMap fit={fit} zoomControl />)
+      await userEvent.click(screen.getByRole('button', { name: '확대' }))
+      rerender(<GeoMap fit={[...fit, { lat: 35.1, lng: 129.1 }]} zoomControl />)
+      expect(fake.setBounds).toHaveBeenCalledTimes(1)
+    })
+
+    it('카카오맵 키가 없으면(정적 바탕) 버튼을 누를 수 없다', () => {
+      env.kakaoMapAppKey = ''
+      try {
+        render(<GeoMap fit={fit} zoomControl />)
+        expect(screen.getByRole('button', { name: '확대' })).toBeDisabled()
+        expect(screen.getByRole('button', { name: '축소' })).toBeDisabled()
+      } finally {
+        env.kakaoMapAppKey = 'test-key'
+      }
     })
   })
 })
