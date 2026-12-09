@@ -4,7 +4,7 @@ import { NavLink, Outlet, useNavigate } from 'react-router'
 import { WithdrawModal, memberApi, memberKeys, useLogout, useMe } from '@/features/auth'
 import { AppError, useSessionStore } from '@/shared/api'
 import { cn } from '@/shared/lib/cn'
-import { ConfirmDialog } from '@/shared/ui'
+import { ConfirmDialog, ProfileAvatar } from '@/shared/ui'
 
 const MENU = [
   { to: '/my/likes', label: '찜한 곳' },
@@ -44,10 +44,10 @@ export default function MyLayout() {
     <div className="relative flex min-h-0 flex-1">
       <aside className="flex w-[300px] shrink-0 flex-col gap-1 border-r border-line px-5 py-7">
         <div className="flex items-center gap-3 px-3 pb-5">
-          <span className="size-11 rounded-full bg-map" />
-          <span className="flex flex-col gap-0.5">
-            <span className="text-base font-bold">{me?.nickname}</span>
-            <span className="text-xs text-sub">{me?.email}</span>
+          <ProfileAvatar name={me?.nickname} seed={me?.id} size="md" />
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span className="truncate text-base font-bold">{me?.nickname}</span>
+            <span className="truncate text-xs text-sub">{me?.email}</span>
           </span>
         </div>
         <nav aria-label="마이페이지" className="flex flex-col gap-1">

@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { renderRoute } from '@/test/render-route'
-import { firstLetter } from './first-letter'
+import { firstLetter } from '@/shared/lib/first-letter'
 import { db } from '@/mocks/db/state'
 
 describe('firstLetter', () => {
@@ -39,6 +39,12 @@ describe('GlobalHeader', () => {
     const profile = await screen.findByRole('link', { name: '마이페이지' })
     await waitFor(() => expect(profile.querySelector('svg')).not.toBeNull())
     expect(profile).toHaveTextContent('')
+  })
+
+  it('마이페이지에 있으면 프로필을 현재 위치로 표시한다', async () => {
+    renderRoute('/my/account')
+    const profile = await screen.findByRole('link', { name: '마이페이지' })
+    expect(profile).toHaveAttribute('aria-current', 'page')
   })
 
   it('찜은 상단 메뉴가 아니라 마이페이지 안에 있다', async () => {
