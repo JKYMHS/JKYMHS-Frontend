@@ -157,7 +157,7 @@ function KakaoGeoMap({
     return { restore, center: restore ?? fit[0] ?? DEFAULT_CENTER, level: restore?.level ?? 6 }
   })
   const restored = useRef(false)
-  // 사용자가 화면을 잡았는지(끌기·확대, 목록에서 고르기, 되돌린 화면). 잡았으면 목록이 뒤에
+  // 사용자가 화면을 잡았는지(끌기·확대, 목록·마커에서 고르기, 되돌린 화면). 잡았으면 목록이 뒤에
   // 더 붙을 때(다음 페이지) 다시 맞추지 않는다. 목록 자체가 바뀌면 다시 맞추고 놓는다
   const held = useRef(false)
   // 우리가 맞추는 중에 생긴 확대는 사용자가 한 것이 아니다
@@ -180,14 +180,19 @@ function KakaoGeoMap({
     if (appended && held.current) return
     held.current = false
     fitting.current = true
+    const before = map.getLevel()
     const b = new kakao.maps.LatLngBounds()
     fit.forEach((p) => b.extend(new kakao.maps.LatLng(p.lat, p.lng)))
     map.setBounds(b, 60, 60, 60, 60)
+    // 확대 수준이 그대로면 확대 이벤트가 오지 않아 표시가 풀리지 않는다. 바로 푼다
+    if (map.getLevel() === before) fitting.current = false
   }, [map, fitKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 고른 점으로 화면을 옮긴다. 처음 그릴 때(되돌린 화면)는 옮기지 않는다
   // - 목록에서 고르면(zoomRequest) 그 점으로 확대해 가운데 둔다
   // - 지도에서 고르면 카드가 잘릴 때만 그만큼 옮긴다
+  // 옮기지 않았더라도 고르면 사용자가 지금 화면을 보고 있는 것으로 친다(held). 카드를 보는 중에
+  // 다음 페이지가 붙어 지도가 전체로 바뀌지 않게 한다
   const focusKey = focus ? `${focus.lat},${focus.lng}` : ''
   const lastFocus = useRef({ key: focusKey, zoom: zoomRequest })
   useEffect(() => {

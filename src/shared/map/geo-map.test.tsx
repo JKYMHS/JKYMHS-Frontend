@@ -204,6 +204,10 @@ describe('지도 화면 되돌리기 (카카오맵)', () => {
     })
 
     it('맞추는 중에 생긴 확대는 사용자가 한 것으로 치지 않는다', () => {
+      // 맞추며 확대 수준이 바뀌고, 확대 이벤트는 뒤에 온다
+      fake.setBounds.mockImplementationOnce(() => {
+        fake.level = 7
+      })
       const { rerender } = render(<GeoMap fit={fit} />)
       act(() => fake.zoomStart!())
       rerender(<GeoMap fit={more} />)
@@ -223,6 +227,22 @@ describe('지도 화면 되돌리기 (카카오맵)', () => {
       const { rerender } = render(<GeoMap fit={fit} />)
       act(touch)
       rerender(<GeoMap fit={more} />)
+      expect(fake.setBounds).toHaveBeenCalledTimes(1)
+    })
+
+    it('맞춰도 확대 수준이 그대로였으면 바로 다음 휠 확대를 사용자 것으로 친다', () => {
+      // 확대 수준이 바뀌지 않아 확대·멈춤 이벤트가 오지 않은 경우
+      const { rerender } = render(<GeoMap fit={fit} />)
+      act(() => fake.zoomStart!())
+      rerender(<GeoMap fit={more} />)
+      expect(fake.setBounds).toHaveBeenCalledTimes(1)
+    })
+
+    it('마커를 고르기만 해도(옮기지 않아도) 보던 화면을 그대로 둔다', () => {
+      const { rerender } = render(<GeoMap fit={fit} focusClearance={290} />)
+      rerender(<GeoMap fit={fit} focus={fit[0]} focusClearance={290} />)
+      expect(fake.panBy).not.toHaveBeenCalled()
+      rerender(<GeoMap fit={more} focus={fit[0]} focusClearance={290} />)
       expect(fake.setBounds).toHaveBeenCalledTimes(1)
     })
 
