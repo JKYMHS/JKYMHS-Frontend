@@ -1,5 +1,5 @@
 import { RotateCw } from 'lucide-react'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router'
 import { LoginRequiredModal, useSession, type LoginGateReason } from '@/features/auth'
 import {
@@ -10,6 +10,8 @@ import {
   useCompareItems,
   useContentList,
   useContentSelection,
+  useExploreViewStore,
+  readExploreView,
   type ContentChip,
   type ContentItem,
   type ContentSort,
@@ -86,7 +88,14 @@ function ExploreTab({ tab, onTabChange }: { tab: Tab; onTabChange: (tab: Tab) =>
 
   const list = useContentList({ tab, chip, sort, q, regionId, bbox })
   const { items } = list
-  const selection = useContentSelection({ items })
+  // 자세히 보고 돌아오면 보던 지도 화면과 고른 곳을 되살린다
+  const viewKey = [tab, chip, sort, q, regionId, bbox].join('|')
+  const [saved] = useState(() => readExploreView(viewKey))
+  const saveView = useExploreViewStore((s) => s.save)
+  const selection = useContentSelection({ items, selectedId: saved?.selectedId })
+  useEffect(() => {
+    saveView(viewKey, { selectedId: selection.selectedId })
+  }, [viewKey, selection.selectedId, saveView])
   const compare = useCompareItems()
   const [mapBounds, setMapBounds] = useState<GeoBounds>()
   // 화면 목록에서 14-2 "비교 바" 상황을 바로 열 수 있게 한다
@@ -198,7 +207,14 @@ function ExploreTab({ tab, onTabChange }: { tab: Tab; onTabChange: (tab: Tab) =>
       }
       right={
         <>
-          <ContentMap items={items} selection={selection} road onBoundsChange={setMapBounds} />
+          <ContentMap
+            items={items}
+            selection={selection}
+            road
+            onBoundsChange={setMapBounds}
+            initialView={saved?.map}
+            onViewChange={(map) => saveView(viewKey, { map })}
+          />
           <button
             type="button"
             disabled={!mapBounds}
