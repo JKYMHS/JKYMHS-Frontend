@@ -74,6 +74,7 @@ export function ContentMap({
   onBoundsChange,
   initialView,
   onViewChange,
+  zoomControl = false,
 }: {
   items: ContentItem[]
   selection: ContentSelection
@@ -84,6 +85,8 @@ export function ContentMap({
   /** 돌아왔을 때 되돌릴 지도 화면 */
   initialView?: MapView
   onViewChange?: (view: MapView) => void
+  /** 오른쪽 아래 [+] [−] 버튼 */
+  zoomControl?: boolean
 }) {
   const selected = items.find((item) => item.id === selection.selectedId)
   return (
@@ -96,6 +99,7 @@ export function ContentMap({
       focus={selected?.position}
       focusClearance={showCard ? CARD_CLEARANCE : 0}
       zoomRequest={selection.zoomRequest}
+      zoomControl={zoomControl}
     >
       {items.map((item, i) => {
         const state =

@@ -18,7 +18,7 @@ import {
 } from '@/features/explore'
 import { limitCompareForRecommend } from '@/features/recommend'
 import { formatMonthDay, weekdayName } from '@/shared/lib/date'
-import { bboxParam, ZoomControl, type GeoBounds } from '@/shared/map'
+import { bboxParam, type GeoBounds } from '@/shared/map'
 import { Chip, LeftPanel, SplitLayout, Tabs, Toast } from '@/shared/ui'
 
 type Tab = 'festival' | 'place'
@@ -214,6 +214,7 @@ function ExploreTab({ tab, onTabChange }: { tab: Tab; onTabChange: (tab: Tab) =>
             onBoundsChange={setMapBounds}
             initialView={saved?.map}
             onViewChange={(map) => saveView(viewKey, { map })}
+            zoomControl
           />
           <button
             type="button"
@@ -223,7 +224,6 @@ function ExploreTab({ tab, onTabChange }: { tab: Tab; onTabChange: (tab: Tab) =>
           >
             <RotateCw size={14} strokeWidth={2.5} />이 지역에서 다시 찾기
           </button>
-          <ZoomControl />
           {gate && (
             <LoginRequiredModal
               open

@@ -10,7 +10,7 @@ import {
 import { Circle, CustomOverlayMap, Map, Polyline, useKakaoLoader } from 'react-kakao-maps-sdk'
 import { env } from '@/shared/config/env'
 import { cn } from '@/shared/lib/cn'
-import { MapCanvas, MapPin, type MapPoint } from './map-canvas'
+import { MapCanvas, MapPin, ZoomControl, type MapPoint } from './map-canvas'
 import { boundsOf, DEFAULT_CENTER, projector, type GeoBounds } from './geo-bounds'
 import type { LatLng } from './polyline'
 import { RouteLine, type RouteMode } from './route-line'
@@ -32,6 +32,9 @@ export type MapView = { lat: number; lng: number; level: number; fitKey: string 
 const FOCUS_MARGIN = { top: 64, side: 150 }
 /** 목록에서 고른 곳을 보여 줄 확대 수준 (카카오맵 4 ≈ 동네 골목이 보이는 정도) */
 const FOCUS_LEVEL = 4
+/** 카카오맵 확대 수준 범위. 1이 가장 가깝다 */
+const MIN_LEVEL = 1
+const MAX_LEVEL = 14
 
 const fitKeyOf = (fit: LatLng[]) => fit.map((p) => `${p.lat},${p.lng}`).join('|')
 
@@ -69,6 +72,8 @@ type GeoMapProps = {
    * 확대 수준은 그대로 둔다 (카카오맵만)
    */
   zoomRequest?: number
+  /** 오른쪽 아래 [+] [−] 버튼. 카카오맵에서만 누를 수 있다 */
+  zoomControl?: boolean
   children?: ReactNode
   className?: string
 }
@@ -81,7 +86,15 @@ export function GeoMap(props: GeoMapProps) {
   )
 }
 
-function StaticGeoMap({ fit, river, road, onBoundsChange, children, className }: GeoMapProps) {
+function StaticGeoMap({
+  fit,
+  river,
+  road,
+  onBoundsChange,
+  zoomControl,
+  children,
+  className,
+}: GeoMapProps) {
   const fitKey = fitKeyOf(fit)
   const bounds = useMemo(() => boundsOf(fit), [fitKey]) // eslint-disable-line react-hooks/exhaustive-deps
   const value = useMemo<GeoContext>(() => {
@@ -109,6 +122,8 @@ function StaticGeoMap({ fit, river, road, onBoundsChange, children, className }:
       <MapCanvas river={river} road={road} className={className}>
         {children}
       </MapCanvas>
+      {/* 정적 바탕은 확대할 수 없다 */}
+      {zoomControl && <ZoomControl />}
     </Ctx.Provider>
   )
 }
@@ -122,6 +137,7 @@ function KakaoGeoMap({
   focus,
   focusClearance = 0,
   zoomRequest = 0,
+  zoomControl,
   children,
   className,
   ...rest
@@ -141,24 +157,42 @@ function KakaoGeoMap({
     return { restore, center: restore ?? fit[0] ?? DEFAULT_CENTER, level: restore?.level ?? 6 }
   })
   const restored = useRef(false)
+  // 사용자가 화면을 잡았는지(끌기·확대, 목록·마커에서 고르기, 되돌린 화면). 잡았으면 목록이 뒤에
+  // 더 붙을 때(다음 페이지) 다시 맞추지 않는다. 목록 자체가 바뀌면 다시 맞추고 놓는다
+  const held = useRef(false)
+  // 우리가 맞추는 중에 생긴 확대는 사용자가 한 것이 아니다
+  const fitting = useRef(false)
+  const lastFit = useRef('')
+  const [level, setLevel] = useState(start.level)
 
   // 점이 바뀌면 다시 맞춘다. 되돌릴 화면이 있으면 처음에는 그 화면을 쓴다
   useEffect(() => {
     if (!map || fit.length === 0) return
+    const appended = lastFit.current !== '' && fitKey.startsWith(`${lastFit.current}|`)
+    lastFit.current = fitKey
     if (start.restore && !restored.current) {
       restored.current = true
+      held.current = true
       map.setLevel(start.restore.level)
       map.setCenter(new kakao.maps.LatLng(start.restore.lat, start.restore.lng))
       return
     }
+    if (appended && held.current) return
+    held.current = false
+    fitting.current = true
+    const before = map.getLevel()
     const b = new kakao.maps.LatLngBounds()
     fit.forEach((p) => b.extend(new kakao.maps.LatLng(p.lat, p.lng)))
     map.setBounds(b, 60, 60, 60, 60)
+    // 확대 수준이 그대로면 확대 이벤트가 오지 않아 표시가 풀리지 않는다. 바로 푼다
+    if (map.getLevel() === before) fitting.current = false
   }, [map, fitKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // 고른 점으로 화면을 옮긴다. 처음 그릴 때(되돌린 화면)는 옮기지 않는다
   // - 목록에서 고르면(zoomRequest) 그 점으로 확대해 가운데 둔다
   // - 지도에서 고르면 카드가 잘릴 때만 그만큼 옮긴다
+  // 옮기지 않았더라도 고르면 사용자가 지금 화면을 보고 있는 것으로 친다(held). 카드를 보는 중에
+  // 다음 페이지가 붙어 지도가 전체로 바뀌지 않게 한다
   const focusKey = focus ? `${focus.lat},${focus.lng}` : ''
   const lastFocus = useRef({ key: focusKey, zoom: zoomRequest })
   useEffect(() => {
@@ -167,6 +201,7 @@ function KakaoGeoMap({
     lastFocus.current = { key: focusKey, zoom: zoomRequest }
     const point = new kakao.maps.LatLng(focus.lat, focus.lng)
     const top = focusClearance + FOCUS_MARGIN.top
+    held.current = true
     if (last.zoom !== zoomRequest) {
       map.setLevel(Math.min(map.getLevel(), FOCUS_LEVEL))
       map.setCenter(point)
@@ -186,7 +221,7 @@ function KakaoGeoMap({
   if (error) {
     return (
       <div className={cn('absolute inset-0', className)}>
-        <StaticGeoMap fit={fit} onBoundsChange={onBoundsChange} {...rest}>
+        <StaticGeoMap fit={fit} onBoundsChange={onBoundsChange} zoomControl={zoomControl} {...rest}>
           {children}
         </StaticGeoMap>
         <p
@@ -200,6 +235,12 @@ function KakaoGeoMap({
   }
   if (loading) return <div className={cn('absolute inset-0 bg-map', className)} aria-busy />
 
+  const zoomBy = (delta: number) => {
+    if (!map) return
+    held.current = true
+    map.setLevel(map.getLevel() + delta, { animate: { duration: 200 } })
+  }
+
   return (
     <Ctx.Provider value={{ mode: 'kakao' }}>
       <Map
@@ -207,7 +248,19 @@ function KakaoGeoMap({
         level={start.level}
         className={cn('absolute! inset-0 size-full', className)}
         onCreate={setMap}
+        onDragStart={() => {
+          held.current = true
+        }}
+        onZoomStart={() => {
+          if (!fitting.current) held.current = true
+        }}
+        onZoomChanged={(m) => {
+          // 맞추며 생긴 확대가 끝났다. 이후 확대는 사용자 것이다
+          fitting.current = false
+          setLevel(m.getLevel())
+        }}
         onIdle={(m) => {
+          fitting.current = false
           const b = m.getBounds()
           const sw = b.getSouthWest()
           const ne = b.getNorthEast()
@@ -228,6 +281,12 @@ function KakaoGeoMap({
       >
         {children}
       </Map>
+      {zoomControl && (
+        <ZoomControl
+          onZoomIn={level > MIN_LEVEL ? () => zoomBy(-1) : undefined}
+          onZoomOut={level < MAX_LEVEL ? () => zoomBy(1) : undefined}
+        />
+      )}
     </Ctx.Provider>
   )
 }

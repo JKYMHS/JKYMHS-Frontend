@@ -119,18 +119,37 @@ export function MapPanel({ children, className }: { children: ReactNode; classNa
   )
 }
 
-/** 확대·축소 버튼 (모양만) */
-export function ZoomControl() {
+/**
+ * 확대·축소 버튼. 누를 곳(onZoomIn·onZoomOut)이 없거나 더 갈 수 없으면 비활성.
+ * GeoMap의 zoomControl로 넣으면 카카오맵 확대 수준을 바꾼다
+ */
+export function ZoomControl({
+  onZoomIn,
+  onZoomOut,
+}: {
+  onZoomIn?: () => void
+  onZoomOut?: () => void
+}) {
+  const button =
+    'grid size-10 place-items-center enabled:hover:bg-field disabled:cursor-default disabled:text-line-strong'
   return (
-    <div className="absolute right-4 bottom-4 z-20 flex flex-col rounded-[10px] bg-white text-lg font-semibold shadow-[0_2px_8px_rgba(30,36,32,.12)]">
+    <div className="absolute right-4 bottom-4 z-20 flex flex-col overflow-hidden rounded-[10px] bg-white text-lg font-semibold shadow-[0_2px_8px_rgba(30,36,32,.12)]">
       <button
         type="button"
         aria-label="확대"
-        className="grid size-10 place-items-center border-b border-line"
+        disabled={!onZoomIn}
+        onClick={onZoomIn}
+        className={cn(button, 'border-b border-line')}
       >
         +
       </button>
-      <button type="button" aria-label="축소" className="grid size-10 place-items-center">
+      <button
+        type="button"
+        aria-label="축소"
+        disabled={!onZoomOut}
+        onClick={onZoomOut}
+        className={button}
+      >
         −
       </button>
     </div>
