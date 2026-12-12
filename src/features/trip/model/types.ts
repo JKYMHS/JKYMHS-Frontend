@@ -13,6 +13,8 @@ export type CourseStop = {
   meta: string
   reason?: string
   tag?: string
+  /** 대표 이미지 주소. 없으면 자리 색만 보인다 */
+  thumbnailUrl?: string
   position: LatLng
 }
 export type CourseMove = {
