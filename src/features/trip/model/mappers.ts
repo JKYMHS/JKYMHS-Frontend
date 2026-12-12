@@ -86,6 +86,7 @@ export function courseFromResponse(course: CourseResponse, conditions: string): 
         meta: [item.category, durationLabel(item.stayMinutes)].filter(Boolean).join(' · '),
         reason: item.reason ?? undefined,
         tag: item.isRequired ? '꼭 포함' : undefined,
+        thumbnailUrl: item.thumbnailUrl ?? undefined,
         position: { lat: item.lat, lng: item.lng },
       }
     })
@@ -121,6 +122,7 @@ export function courseFromPlan(plan: PlanDetailResponse, title = plan.name): Cou
           .filter(Boolean)
           .join(' · '),
         reason: item.aiReason ?? undefined,
+        thumbnailUrl: item.imageUrl ?? undefined,
         position: { lat: item.lat, lng: item.lng },
       }
       // 첫 항목의 이동은 출발지에서 오는 길이라 첫날만 그린다

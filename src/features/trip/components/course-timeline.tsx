@@ -1,6 +1,7 @@
 import { ArrowRight } from 'lucide-react'
 import { dayColor } from '@/shared/config/day-colors'
 import { cn } from '@/shared/lib/cn'
+import { ThumbImage } from '@/shared/ui'
 import type { CourseItem } from '../model/types'
 
 const MOVE_LINE = {
@@ -110,7 +111,9 @@ export function CourseTimeline({
                   <span className="text-[13px] leading-[1.45] text-sky-text">{item.reason}</span>
                 )}
               </span>
-              <span className="h-12 w-16 rounded-lg bg-[#E3E8EC]" />
+              <span className="relative h-12 w-16 overflow-hidden rounded-lg bg-[#E3E8EC]">
+                <ThumbImage src={item.thumbnailUrl} />
+              </span>
             </button>
           </li>
         )
