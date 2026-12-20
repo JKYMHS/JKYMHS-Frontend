@@ -31,6 +31,26 @@ describe('배포 /api 프록시', () => {
     expect(init.redirect).toBe('manual')
   })
 
+  it('접속 IP는 Cloudflare가 확인한 값으로 넘기고, 사용자가 보낸 값은 믿지 않는다', async () => {
+    const fetchMock = stubFetch()
+    await proxyToApi(
+      new Request('https://edgl.example.com/api/auth/login', {
+        headers: { 'cf-connecting-ip': '203.0.113.7', 'x-forwarded-for': '1.2.3.4' },
+      }),
+      API,
+    )
+    await proxyToApi(
+      new Request('https://edgl.example.com/api/auth/login', {
+        headers: { 'x-forwarded-for': '1.2.3.4' },
+      }),
+      API,
+    )
+    const headersOf = (i: number) =>
+      (fetchMock.mock.calls[i] as unknown as [URL, RequestInit])[1].headers as Headers
+    expect(headersOf(0).get('x-forwarded-for')).toBe('203.0.113.7')
+    expect(headersOf(1).get('x-forwarded-for')).toBeNull()
+  })
+
   it('POST 본문을 그대로 넘긴다', async () => {
     const fetchMock = stubFetch()
     await proxyToApi(

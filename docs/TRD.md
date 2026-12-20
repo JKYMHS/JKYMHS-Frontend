@@ -372,6 +372,7 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 - 주소: `https://edgl.heijionline.com` (`heijionline.com` Cloudflare 영역의 사용자 지정 도메인). 설정은 `wrangler.jsonc`
 - 정적 파일(`dist`)은 Workers 정적 자산으로 주고, 모르는 주소는 `index.html`(SPA)로 보낸다
 - `/api/*`는 Worker(`worker/index.ts`)가 받아 백엔드(`API_ORIGIN`, 지금 `https://edgl.dsmhs.kr`)로 넘긴다. 개발 중 Vite 프록시와 같이 **같은 출처**라 리프레시 쿠키가 그대로 오가고, `Origin`은 지워 백엔드 CORS에 막히지 않는다
+- 접속 IP: 백엔드는 IP로 로그인·인증 메일 횟수를 센다(`getRemoteAddr`). Worker는 Cloudflare가 확인한 접속 IP(`CF-Connecting-IP`)를 `X-Forwarded-For`로 넘긴다. 다만 백엔드 앞 Cloudflare가 Worker IP를 뒤에 덧붙이므로, 백엔드가 Cloudflare IP 대역을 믿을 프록시로 두어야 실제 사용자 IP로 센다 (백엔드 설정, [13장](#13-미결-사항))
 - 빌드 값: 키는 `.env.local`, 구글 리다이렉트 주소는 `.env.production`(배포 주소, 비밀 아님)이 우선한다
 - 올리기: `npx wrangler login` 후 `pnpm run deploy` (빌드 → `wrangler deploy`)
 - 외부 콘솔에 배포 주소 등록이 필요하다
@@ -394,3 +395,4 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 | 1 | AI 파트 합의 정책(2026-11-24) 반영: 이동 수단 기준(대중교통 경로가 없을 때만 택시), 추천 결과 DB 24시간 보관(지금은 Redis 24시간) | 백엔드 |
 | 2 | 구글 신규 가입이 약관 동의 전에 계정을 만드는 문제 (PRD 001-08: 약관 단계 이탈 시 계정 미생성) | 백엔드 |
 | 3 | 카카오맵 JavaScript 키, 구글 OAuth 클라이언트 등록 | 사용자 |
+| 4 | 배포 사이트(`edgl.heijionline.com`) 요청의 실제 사용자 IP: 백엔드가 Cloudflare IP 대역을 믿을 프록시로 두어 `X-Forwarded-For`의 사용자 IP로 횟수를 세게 한다. 지금은 Worker IP로 묶여 IP 기준 제한(PRD 001-03 1분 20회)이 사용자 전체에 걸릴 수 있다 | 백엔드 |
