@@ -22,7 +22,7 @@
 | 6 | 구글 로그인·캘린더 연동은 **FE가 구글 인가 화면으로 보내고 콜백에서 받은 code를 서버에 전달**한다 | 2026-10-28 결정(E), API 명세 `AUTH_GOOGLE_LOGIN`·`CALENDAR_CONNECT` ([4.4](#44-구글-oauth)) |
 | 7 | 카카오 로컬(출발지 검색)은 서버를 거친다 (`PLACE_SEARCH`). FE는 카카오맵 JavaScript 키만 쓴다 | REST 키 노출 방지. API 명세와 일치 |
 | 8 | 지원 브라우저는 최신 Chrome·Edge. 화면 폭 1280px 미만은 안내 화면 | PRD 7장, 2026-10-28 결정 |
-| 9 | 배포는 아직 하지 않는다. CI도 아직 두지 않는다 | 2026-10-28 결정 |
+| 9 | 배포는 **Cloudflare Workers(정적 파일 + `/api` 프록시)**, 주소는 `https://edgl.heijionline.com`. CI는 아직 두지 않고 `pnpm run deploy`로 직접 올린다 | 2026-12-20 결정 (전: 2026-10-28 배포 보류) ([12장](#12-개발-환경)) |
 
 ---
 
@@ -345,6 +345,7 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 | `pnpm test:e2e` | Playwright |
 | `pnpm lint` / `pnpm format` | ESLint / Prettier |
 | `pnpm typecheck` | `tsc --noEmit` |
+| `pnpm run deploy` | 빌드 후 Cloudflare Workers에 배포 (아래 "배포") |
 
 **환경 변수** (`.env.example` 참고, 실제 값은 `.env.local`에 넣고 git에 올리지 않음)
 
@@ -365,6 +366,17 @@ PRD 6.2의 경로를 그대로 쓴다. 로그인 필요 경로는 `RequireAuth` 
 2. `.env.local`에 `VITE_API_MOCKING=false`, `VITE_API_BASE_URL=http://localhost:8080`. Vite 프록시가 `/api`를 백엔드로 보낸다.
 3. 지도는 `VITE_KAKAO_MAP_APP_KEY`, 구글 로그인·캘린더는 `VITE_GOOGLE_*`를 채운다(콘솔에 지금 포트 주소 등록).
 4. 서버가 합의 정책을 반영하면 `shared/api/api-readiness.ts`의 값을 `true`로 바꾼다.
+
+**배포** (Cloudflare Workers, 2026-12-20)
+
+- 주소: `https://edgl.heijionline.com` (`heijionline.com` Cloudflare 영역의 사용자 지정 도메인). 설정은 `wrangler.jsonc`
+- 정적 파일(`dist`)은 Workers 정적 자산으로 주고, 모르는 주소는 `index.html`(SPA)로 보낸다
+- `/api/*`는 Worker(`worker/index.ts`)가 받아 백엔드(`API_ORIGIN`, 지금 `https://edgl.dsmhs.kr`)로 넘긴다. 개발 중 Vite 프록시와 같이 **같은 출처**라 리프레시 쿠키가 그대로 오가고, `Origin`은 지워 백엔드 CORS에 막히지 않는다
+- 빌드 값: 키는 `.env.local`, 구글 리다이렉트 주소는 `.env.production`(배포 주소, 비밀 아님)이 우선한다
+- 올리기: `npx wrangler login` 후 `pnpm run deploy` (빌드 → `wrangler deploy`)
+- 외부 콘솔에 배포 주소 등록이 필요하다
+  - 카카오 개발자 콘솔: 플랫폼 Web 사이트 도메인에 `https://edgl.heijionline.com`
+  - 구글 클라우드 콘솔: 승인된 자바스크립트 원본 `https://edgl.heijionline.com`, 리디렉션 URI `/oauth/google/callback`·`/oauth/google/calendar/callback`
 
 **코드 규칙**
 
