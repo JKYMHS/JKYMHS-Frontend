@@ -1,0 +1,20 @@
+// Cloudflare Workers 배포 설정 (TRD 12장). `pnpm run deploy`로 빌드 후 올린다
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "edgl-fe",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    // 모르는 주소는 index.html (SPA 라우터)
+    "not_found_handling": "single-page-application",
+    // /api는 정적 파일보다 먼저 Worker가 받아 백엔드로 넘긴다
+    "run_worker_first": ["/api", "/api/*"],
+  },
+  "routes": [{ "pattern": "edgl.heijionline.com", "custom_domain": true }],
+  "vars": {
+    // 백엔드 주소. .env.local의 VITE_API_BASE_URL과 같게 둔다
+    "API_ORIGIN": "https://edgl.dsmhs.kr",
+  },
+}

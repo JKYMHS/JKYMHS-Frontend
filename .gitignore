@@ -9,3 +9,6 @@ test-results/
 
 .DS_Store
 *.log
+
+# Cloudflare wrangler 로컬 상태
+.wrangler/
